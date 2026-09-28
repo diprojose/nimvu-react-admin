@@ -143,6 +143,8 @@ export interface Order {
   recoveryEmailSent?: boolean;
   shippingCarrier?: ShippingCarrier | null;
   trackingNumber?: string | null;
+  /** Cuándo se generó la etiqueta de envío; `null` si todavía no se ha impreso. */
+  labelPrintedAt?: string | null;
   items?: OrderItem[];
   postSaleCases?: PostSaleCase[];
 }

@@ -31,7 +31,7 @@ import { Button } from '@/components/ui/button';
 import { MoreHorizontal, Eye, Trash, Copy, Plus, Download, Mail, Printer, Search, X, Truck, Wrench } from "lucide-react";
 import { jsPDF } from 'jspdf';
 import { useState, useMemo } from 'react';
-import { useOrders, useUpdateOrder, useDeleteOrder, useSendRecoveryEmail } from '@/hooks/useOrders';
+import { useOrders, useUpdateOrder, useDeleteOrder, useSendRecoveryEmail, useMarkLabelsPrinted } from '@/hooks/useOrders';
 import { PostSaleSection } from '@/components/orders/PostSaleSection';
 import { ShippingDialog } from '@/components/orders/ShippingDialog';
 import { CARRIER_LABELS } from '@/lib/shipping';
@@ -153,6 +153,9 @@ function fitTextToBox(
 
 type DateFilter = 'all' | 'today' | 'yesterday' | 'week' | 'month' | 'year' | 'custom';
 
+/** Filtro por estado de impresión de la etiqueta de envío. */
+type LabelFilter = 'all' | 'pending' | 'printed';
+
 const DATE_FILTER_LABELS: Record<DateFilter, string> = {
   all: 'Todo',
   today: 'Hoy',
@@ -163,11 +166,18 @@ const DATE_FILTER_LABELS: Record<DateFilter, string> = {
   custom: 'Personalizado',
 };
 
+const LABEL_FILTER_LABELS: Record<LabelFilter, string> = {
+  all: 'Todas',
+  pending: 'Sin imprimir',
+  printed: 'Impresas',
+};
+
 export default function Orders() {
   const { data: orders = [], isLoading, error } = useOrders();
   const updateOrder = useUpdateOrder();
   const deleteOrder = useDeleteOrder();
   const sendRecovery = useSendRecoveryEmail();
+  const markLabelsPrinted = useMarkLabelsPrinted();
   const navigate = useNavigate();
 
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
@@ -178,6 +188,7 @@ export default function Orders() {
   const [customEnd, setCustomEnd] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [labelFilter, setLabelFilter] = useState<LabelFilter>('all');
 
   const toggleSelect = (id: string) => {
     setSelectedIds(prev => {
@@ -236,9 +247,13 @@ export default function Orders() {
         if (!nameMatch && !phoneMatch) return false;
       }
 
+      // Estado de impresión de la etiqueta
+      if (labelFilter === 'pending' && order.labelPrintedAt) return false;
+      if (labelFilter === 'printed' && !order.labelPrintedAt) return false;
+
       return true;
     });
-  }, [orders, dateFilter, customStart, customEnd, searchQuery]);
+  }, [orders, dateFilter, customStart, customEnd, searchQuery, labelFilter]);
 
   // Totales del período filtrado (excluye CANCELLED)
   const activeOrders = useMemo(
@@ -356,6 +371,22 @@ export default function Orders() {
     if (selected.length === 0) {
       alert('Selecciona al menos una orden para imprimir etiquetas.');
       return;
+    }
+
+    // Reimprimir es válido (una etiqueta se arruga, la impresora falla), pero
+    // meter sin darse cuenta una ya impresa en el lote es justo el error que
+    // esta marca existe para evitar, así que se avisa antes de generar el PDF.
+    const alreadyPrinted = selected.filter(o => o.labelPrintedAt);
+    if (alreadyPrinted.length > 0) {
+      const detail = alreadyPrinted
+        .slice(0, 5)
+        .map(o => `· ${o.user?.name || 'Cliente'} — ${format(parseISO(o.labelPrintedAt!), "d MMM h:mm a", { locale: es })}`)
+        .join('\n');
+      const more = alreadyPrinted.length > 5 ? `\n… y ${alreadyPrinted.length - 5} más.` : '';
+      const ok = window.confirm(
+        `${alreadyPrinted.length} de las ${selected.length} seleccionadas ya tienen etiqueta impresa:\n\n${detail}${more}\n\n¿Imprimirlas de nuevo?`,
+      );
+      if (!ok) return;
     }
 
     let logo: { dataUrl: string; w: number; h: number } | null = null;
@@ -506,6 +537,27 @@ export default function Orders() {
     });
 
     doc.save(`etiquetas_${format(new Date(), 'yyyy-MM-dd')}.pdf`);
+
+    // Solo después de que el PDF se generó sin excepciones: si algo falla arriba
+    // no se marca nada y el lote se puede reintentar limpio. Que el archivo
+    // exista no garantiza que la impresora respondiera, así que la marca se
+    // puede deshacer desde la fila.
+    try {
+      await markLabelsPrinted.mutateAsync({ orderIds: selected.map(o => o.id) });
+    } catch {
+      alert(
+        'Las etiquetas se generaron, pero no pudimos marcarlas como impresas. ' +
+        'Revisa la conexión: el PDF ya está descargado.',
+      );
+    }
+  };
+
+  const handleUnmarkLabel = async (orderId: string) => {
+    try {
+      await markLabelsPrinted.mutateAsync({ orderIds: [orderId], printed: false });
+    } catch {
+      alert('No pudimos quitar la marca de impresa. Intenta de nuevo.');
+    }
   };
 
   const handleExportExcel = () => {
@@ -655,6 +707,23 @@ export default function Orders() {
           </div>
         )}
 
+        {/* Estado de impresión: separado de las fechas porque se combinan
+            (p. ej. "de hoy, pendientes de imprimir"). */}
+        <span className="h-5 w-px bg-gray-200" aria-hidden="true" />
+        {(Object.keys(LABEL_FILTER_LABELS) as LabelFilter[]).map((key) => (
+          <button
+            key={key}
+            onClick={() => setLabelFilter(key)}
+            className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${
+              labelFilter === key
+                ? 'bg-black text-white'
+                : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+            }`}
+          >
+            {LABEL_FILTER_LABELS[key]}
+          </button>
+        ))}
+
         {/* Resumen del período */}
         <div className="ml-auto flex items-center gap-4 text-sm text-gray-600">
           <span>
@@ -749,7 +818,31 @@ export default function Orders() {
                     </div>
                   </TableCell>
                   <TableCell>
-                    {format(parseISO(order.createdAt), 'dd MMM yyyy', { locale: es })}
+                    <div className="flex flex-col gap-1">
+                      <span>{format(parseISO(order.createdAt), 'dd MMM yyyy', { locale: es })}</span>
+                      {order.labelPrintedAt && (
+                        <span
+                          title={`Etiqueta impresa el ${format(
+                            parseISO(order.labelPrintedAt),
+                            "d 'de' MMMM 'a las' h:mm a",
+                            { locale: es },
+                          )}`}
+                          className="inline-flex items-center gap-1 self-start pl-1.5 pr-1 py-0.5 rounded-full text-[10px] font-medium bg-blue-100 text-blue-700"
+                        >
+                          <Printer className="h-2.5 w-2.5" />
+                          {format(parseISO(order.labelPrintedAt), 'dd/MM h:mm a', { locale: es })}
+                          <button
+                            onClick={() => handleUnmarkLabel(order.id)}
+                            disabled={markLabelsPrinted.isPending}
+                            title="Quitar la marca de impresa"
+                            aria-label="Quitar la marca de impresa"
+                            className="rounded-full p-0.5 hover:bg-blue-200 disabled:opacity-50"
+                          >
+                            <X className="h-2.5 w-2.5" />
+                          </button>
+                        </span>
+                      )}
+                    </div>
                   </TableCell>
                   <TableCell>
                     <Select

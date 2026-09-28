@@ -57,6 +57,24 @@ export function useUpdateOrder() {
   });
 }
 
+/**
+ * Marca o desmarca la impresión de etiquetas de un lote de órdenes.
+ * Una sola petición para todo el lote, no una por orden.
+ */
+export function useMarkLabelsPrinted() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({ orderIds, printed = true }: { orderIds: string[]; printed?: boolean }) => {
+      const { data } = await api.patch('/orders/labels/printed', { orderIds, printed });
+      return data as { updated: number };
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['orders'] });
+    },
+  });
+}
+
 export function useDeleteOrder() {
   const queryClient = useQueryClient();
 
