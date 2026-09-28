@@ -1,10 +1,23 @@
 import axios from 'axios';
 
+/**
+ * URL del backend.
+ *
+ * En los builds la define `VITE_API_URL` desde `.env.production`, así el admin
+ * publicado apunta a Render sin tener que descomentar una línea antes de
+ * desplegar (antes la URL de Render vivía comentada aquí y el build subía
+ * apuntando a localhost, donde no hay backend que responder). Una variable
+ * definida en el panel de Vercel gana sobre el archivo, por si hay que apuntar
+ * a otro backend sin tocar el repo.
+ *
+ * Sin la variable —el caso de `npm run dev`— sigue usando el backend local. Se
+ * usa 127.0.0.1 (IPv4) en vez de 'localhost': en Windows 'localhost' resuelve
+ * primero a IPv6 (::1) y puede chocar con otro dev server en el mismo puerto.
+ */
+const baseURL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:3001';
+
 const api = axios.create({
-  // baseURL: 'https://nimvu-be-nest.onrender.com',
-  // Usar 127.0.0.1 (IPv4) en vez de 'localhost': en Windows 'localhost' resuelve
-  // primero a IPv6 (::1) y puede chocar con otro dev server en el mismo puerto.
-  baseURL: 'http://127.0.0.1:3001',
+  baseURL,
   headers: {
     'Content-Type': 'application/json',
   },
