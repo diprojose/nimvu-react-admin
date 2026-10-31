@@ -26,6 +26,11 @@ export interface User {
   createdAt: string;
   updatedAt: string;
   addresses?: Address[];
+  /** Pedidos pagados (todo menos PENDING/CANCELLED). */
+  paidOrdersCount?: number;
+  /** Pedidos PENDING o CANCELLED. */
+  unpaidOrdersCount?: number;
+  lastOrderAt?: string | null;
 }
 
 export interface Category {

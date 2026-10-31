@@ -21,7 +21,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Plus, MapPin } from 'lucide-react';
+import { Plus, MapPin, Download } from 'lucide-react';
 import { useState, useMemo } from 'react';
 import { CreateUserModal } from '@/components/users/CreateUserModal';
 import type { User, Role, Address } from '@/types';
@@ -45,6 +45,8 @@ const ROLE_COLORS: Record<Role, string> = {
   ADMIN: 'bg-purple-100 text-purple-700',
 };
 
+const getPhone = (user: User) => user.addresses?.find((a) => a.phone)?.phone ?? '';
+
 export default function Users() {
   const { data: users = [], isLoading, error } = useUsers();
   const { mutate: updateUserRole, isPending: isUpdatingRole } = useUpdateUserRole();
@@ -54,9 +56,15 @@ export default function Users() {
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [isAddressOpen, setIsAddressOpen] = useState(false);
 
+  const [onlyNoPurchases, setOnlyNoPurchases] = useState(false);
+
   const filteredUsers = useMemo(() => {
-    if (dateFilter === 'all') return users;
     return users.filter((user: User) => {
+      // Los admins no son clientes a los que haya que escribirles.
+      if (onlyNoPurchases && (user.role === 'ADMIN' || (user.paidOrdersCount ?? 0) > 0)) {
+        return false;
+      }
+      if (dateFilter === 'all') return true;
       const date = parseISO(user.createdAt);
       if (dateFilter === 'today') return isToday(date);
       if (dateFilter === 'week') return isThisWeek(date, { locale: es });
@@ -64,7 +72,29 @@ export default function Users() {
       if (dateFilter === 'year') return isThisYear(date);
       return true;
     });
-  }, [users, dateFilter]);
+  }, [users, dateFilter, onlyNoPurchases]);
+
+  const handleExportCsv = () => {
+    const escape = (value: string) => `"${value.replace(/"/g, '""')}"`;
+    const header = ['Nombre', 'Email', 'Teléfono', 'Compras pagadas', 'Pedidos sin pagar', 'Fecha registro'];
+    const rows = filteredUsers.map((user: User) => [
+      user.name ?? '',
+      user.email,
+      getPhone(user),
+      String(user.paidOrdersCount ?? 0),
+      String(user.unpaidOrdersCount ?? 0),
+      format(parseISO(user.createdAt), 'yyyy-MM-dd HH:mm'),
+    ]);
+    const csv = [header, ...rows].map((row) => row.map(escape).join(',')).join('\r\n');
+    // BOM para que Excel respete las tildes.
+    const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `usuarios${onlyNoPurchases ? '-sin-compras' : ''}-${format(new Date(), 'yyyy-MM-dd')}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
 
   const handleRoleChange = (userId: string, newRole: Role) => {
     updateUserRole({ id: userId, role: newRole });
@@ -101,6 +131,20 @@ export default function Users() {
             {DATE_FILTER_LABELS[key]}
           </button>
         ))}
+        <span className="mx-1 h-5 w-px bg-gray-200" />
+        <button
+          onClick={() => setOnlyNoPurchases((v) => !v)}
+          className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${
+            onlyNoPurchases
+              ? 'bg-amber-500 text-white'
+              : 'bg-amber-50 text-amber-700 hover:bg-amber-100'
+          }`}
+        >
+          Solo sin compras
+        </button>
+        <Button variant="outline" size="sm" onClick={handleExportCsv} disabled={filteredUsers.length === 0}>
+          <Download className="mr-2 h-4 w-4" /> Exportar CSV
+        </Button>
         <span className="ml-auto text-sm text-gray-500">
           <span className="font-semibold text-gray-900">{filteredUsers.length}</span> usuarios
         </span>
@@ -113,6 +157,8 @@ export default function Users() {
               <TableHead>Nombre</TableHead>
               <TableHead>Email</TableHead>
               <TableHead>Rol</TableHead>
+              <TableHead>Compras</TableHead>
+              <TableHead>Teléfono</TableHead>
               <TableHead>Dirección</TableHead>
               <TableHead>Aprobado (B2B)</TableHead>
               <TableHead>Fecha Registro</TableHead>
@@ -121,7 +167,7 @@ export default function Users() {
           <TableBody>
             {filteredUsers.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={6} className="text-center text-gray-400 py-10">
+                <TableCell colSpan={8} className="text-center text-gray-400 py-10">
                   No hay usuarios registrados en este período
                 </TableCell>
               </TableRow>
@@ -145,6 +191,28 @@ export default function Users() {
                         <SelectItem value="ADMIN">ADMIN</SelectItem>
                       </SelectContent>
                     </Select>
+                  </TableCell>
+                  <TableCell>
+                    {(user.paidOrdersCount ?? 0) > 0 ? (
+                      <span className="inline-flex px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-700">
+                        {user.paidOrdersCount} {user.paidOrdersCount === 1 ? 'compra' : 'compras'}
+                      </span>
+                    ) : (
+                      <span
+                        className="inline-flex px-2 py-1 rounded-full text-xs font-medium bg-amber-100 text-amber-700"
+                        title={
+                          (user.unpaidOrdersCount ?? 0) > 0
+                            ? `${user.unpaidOrdersCount} pedido(s) pendiente(s) o cancelado(s)`
+                            : 'Nunca creó un pedido'
+                        }
+                      >
+                        Sin compras
+                        {(user.unpaidOrdersCount ?? 0) > 0 && ` · ${user.unpaidOrdersCount} sin pagar`}
+                      </span>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-sm text-gray-600">
+                    {getPhone(user) || <span className="text-gray-400 text-xs">—</span>}
                   </TableCell>
                   <TableCell>
                     {user.addresses && user.addresses.length > 0 ? (
