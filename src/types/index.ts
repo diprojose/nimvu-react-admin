@@ -112,6 +112,8 @@ export interface Product {
   b2bPrices?: B2BPrice[];
   isB2BOnly?: boolean;
   isActive?: boolean;
+  /** El cliente escribe su propia frase al comprarlo (tote personalizable). */
+  isCustomizable?: boolean;
 }
 
 export interface B2BPrice {
@@ -221,6 +223,8 @@ export interface OrderItem {
   variantId?: string;
   variantName?: string;
   variant?: Variant;
+  /** Frase del cliente en un producto personalizable; es lo que se estampa. */
+  customText?: string | null;
 }
 
 /**

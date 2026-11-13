@@ -34,6 +34,7 @@ import { useState, useMemo } from 'react';
 import { useOrders, useUpdateOrder, useDeleteOrder, useSendRecoveryEmail, useMarkLabelsPrinted } from '@/hooks/useOrders';
 import { PostSaleSection } from '@/components/orders/PostSaleSection';
 import { ShippingDialog } from '@/components/orders/ShippingDialog';
+import { CustomTextArt } from '@/components/orders/CustomTextArt';
 import { CARRIER_LABELS } from '@/lib/shipping';
 import { useNavigate } from 'react-router-dom';
 import * as XLSX from 'xlsx';
@@ -1025,6 +1026,12 @@ export default function Orders() {
                               <div className="flex flex-col">
                                 <span>{item.product?.name || 'Producto Desconocido'}</span>
                                 {(item.variantName || item.variant?.name) && <span className="text-xs text-gray-500">Var: {item.variantName || item.variant?.name}</span>}
+                                {item.customText && (
+                                  <CustomTextArt
+                                    text={item.customText}
+                                    fileName={`tote-${selectedOrder.id.slice(0, 8)}-${item.id.slice(0, 4)}`}
+                                  />
+                                )}
                               </div>
                             </div>
                           </TableCell>

@@ -52,6 +52,7 @@ const productSchema = z.object({
   categoryId: z.string().optional(),
   isB2BOnly: z.boolean().default(false),
   isActive: z.boolean().default(true),
+  isCustomizable: z.boolean().default(false),
   variants: z.array(variantSchema).default([]),
   // Precio promocional temporal. Se guarda como texto porque el input debe
   // poder quedar vacío: con z.coerce.number() un campo en blanco se volvería 0
@@ -100,6 +101,7 @@ export function ProductForm({ initialData, onSubmit, isLoading, formId = 'produc
       categoryId: '',
       isB2BOnly: false,
       isActive: true,
+      isCustomizable: false,
       variants: [],
       discountPrice: '',
       discountEndDate: '',
@@ -173,6 +175,7 @@ export function ProductForm({ initialData, onSubmit, isLoading, formId = 'produc
         categoryId: initialData.categoryId || initialData.category?.id || '',
         isB2BOnly: initialData.isB2BOnly || false,
         isActive: initialData.isActive ?? true,
+        isCustomizable: initialData.isCustomizable || false,
         discountPrice: initialData.discountPrice ? String(initialData.discountPrice) : '',
         // El input date espera yyyy-MM-dd; la API devuelve ISO completo.
         discountEndDate: initialData.discountEndDate
@@ -460,6 +463,24 @@ export function ProductForm({ initialData, onSubmit, isLoading, formId = 'produc
                         <FormLabel>Solo para B2B</FormLabel>
                         <p className="text-xs text-muted-foreground">
                           Se oculta de la tienda principal y solo aparece en el catálogo B2B.
+                        </p>
+                      </div>
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="isCustomizable"
+                  render={({ field }) => (
+                    <FormItem className="flex flex-row items-start space-x-3 space-y-0 rounded-md border p-3">
+                      <FormControl>
+                        <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                      </FormControl>
+                      <div className="space-y-1 leading-none">
+                        <FormLabel>Tote personalizable</FormLabel>
+                        <p className="text-xs text-muted-foreground">
+                          El cliente escribe su frase y la ve en el bolso antes de comprar. Úsalo solo en el tote
+                          bag: la vista previa dibuja el recuadro de ese diseño.
                         </p>
                       </div>
                     </FormItem>
