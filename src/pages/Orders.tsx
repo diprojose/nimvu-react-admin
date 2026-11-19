@@ -28,12 +28,13 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { MoreHorizontal, Eye, Trash, Copy, Plus, Download, Mail, Printer, Search, X, Truck, Wrench } from "lucide-react";
+import { MoreHorizontal, Eye, Trash, Copy, Plus, Download, Mail, Printer, Search, X, Truck, Wrench, Pencil } from "lucide-react";
 import { jsPDF } from 'jspdf';
 import { useState, useMemo } from 'react';
 import { useOrders, useUpdateOrder, useDeleteOrder, useSendRecoveryEmail, useMarkLabelsPrinted } from '@/hooks/useOrders';
 import { PostSaleSection } from '@/components/orders/PostSaleSection';
 import { ShippingDialog } from '@/components/orders/ShippingDialog';
+import { EditOrderDialog } from '@/components/orders/EditOrderDialog';
 import { CustomTextArt } from '@/components/orders/CustomTextArt';
 import { CARRIER_LABELS } from '@/lib/shipping';
 import { useNavigate } from 'react-router-dom';
@@ -184,6 +185,7 @@ export default function Orders() {
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [shippingOrder, setShippingOrder] = useState<any>(null);
+  const [editingOrder, setEditingOrder] = useState<any>(null);
   const [dateFilter, setDateFilter] = useState<DateFilter>('all');
   const [customStart, setCustomStart] = useState('');
   const [customEnd, setCustomEnd] = useState('');
@@ -578,7 +580,7 @@ export default function Orders() {
         'Dirección': parsed.street,
         'Ciudad': parsed.city,
         'Productos': order.items?.map((i: any) =>
-          `${i.product?.name || 'Producto'} x${i.quantity}`
+          `${i.product?.name || 'Producto'}${i.variantName ? ` (${i.variantName})` : ''} x${i.quantity}${i.note ? ` — ${i.note}` : ''}`
         ).join(' | ') || '',
         'Envío': addr?.shippingCost || 0,
         'Transportadora': order.shippingCarrier ? CARRIER_LABELS[order.shippingCarrier as ShippingCarrier] : '',
@@ -901,6 +903,9 @@ export default function Orders() {
                         <DropdownMenuItem onClick={() => navigateDetails(order)}>
                           <Eye className="mr-2 h-4 w-4" /> Ver Detalles
                         </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => setEditingOrder(order)}>
+                          <Pencil className="mr-2 h-4 w-4" /> Editar color / dirección
+                        </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => openShipping(order)}>
                           <Truck className="mr-2 h-4 w-4" />
                           {order.trackingNumber ? 'Editar envío' : 'Agregar envío'}
@@ -935,8 +940,13 @@ export default function Orders() {
       {/* ── MODAL DETALLE ── */}
       <Dialog open={isDetailOpen} onOpenChange={setIsDetailOpen}>
         <DialogContent className="max-w-[800px] max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
+          <DialogHeader className="flex-row items-center justify-between gap-4 pr-8">
             <DialogTitle>Detalle de la Orden</DialogTitle>
+            {selectedOrder && (
+              <Button variant="outline" size="sm" className="gap-2" onClick={() => setEditingOrder(selectedOrder)}>
+                <Pencil className="h-4 w-4" /> Editar
+              </Button>
+            )}
           </DialogHeader>
 
           {selectedOrder && (
@@ -1026,6 +1036,11 @@ export default function Orders() {
                               <div className="flex flex-col">
                                 <span>{item.product?.name || 'Producto Desconocido'}</span>
                                 {(item.variantName || item.variant?.name) && <span className="text-xs text-gray-500">Var: {item.variantName || item.variant?.name}</span>}
+                                {item.note && (
+                                  <span className="mt-0.5 w-fit rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-900">
+                                    {item.note}
+                                  </span>
+                                )}
                                 {item.customText && (
                                   <CustomTextArt
                                     text={item.customText}
@@ -1078,6 +1093,17 @@ export default function Orders() {
         saving={updateOrder.isPending}
         onClose={closeShipping}
         onSave={handleSaveShipping}
+      />
+
+      <EditOrderDialog
+        key={editingOrder?.id ?? 'closed-edit'}
+        order={editingOrder}
+        onClose={() => setEditingOrder(null)}
+        onSaved={(updated) => {
+          setEditingOrder(null);
+          // Si el detalle de esa orden está abierto, que muestre lo nuevo.
+          if (selectedOrder?.id === updated.id) setSelectedOrder(updated);
+        }}
       />
     </div>
   );

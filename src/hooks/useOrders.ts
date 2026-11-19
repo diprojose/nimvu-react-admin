@@ -57,6 +57,35 @@ export function useUpdateOrder() {
   });
 }
 
+export interface EditOrderDetailsPayload {
+  id: string;
+  shippingAddress?: Partial<Record<
+    'first_name' | 'last_name' | 'phone' | 'address_1' | 'address_2' | 'city' | 'province' | 'notes',
+    string
+  >>;
+  items?: { id: string; variantId?: string; note?: string }[];
+}
+
+/**
+ * Corrige color y dirección de una orden ya hecha. No envía correos ni cambia
+ * el estado; si cambia de variante, el backend mueve el inventario.
+ */
+export function useEditOrderDetails() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({ id, ...payload }: EditOrderDetailsPayload) => {
+      const { data } = await api.patch(`/orders/${id}/details`, payload);
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['orders'] });
+      // El stock de las variantes cambió.
+      queryClient.invalidateQueries({ queryKey: ['products'] });
+    },
+  });
+}
+
 /**
  * Marca o desmarca la impresión de etiquetas de un lote de órdenes.
  * Una sola petición para todo el lote, no una por orden.

@@ -225,6 +225,8 @@ export interface OrderItem {
   variant?: Variant;
   /** Frase del cliente en un producto personalizable; es lo que se estampa. */
   customText?: string | null;
+  /** Color o detalle acordado con el cliente después de la compra. */
+  note?: string | null;
 }
 
 /**
