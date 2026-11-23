@@ -45,6 +45,7 @@ import { OrderDetailPanel } from '@/components/orders/OrderDetailPanel';
 import { DateRangePicker } from '@/components/orders/DateRangePicker';
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -89,6 +90,13 @@ const LABEL_FILTER_LABELS: Record<LabelFilter, string> = {
 };
 
 const PAGE_SIZE = 25;
+
+/** Combinaciones de estados que se usan a diario. */
+const STATUS_PRESETS: { label: string; statuses: OrderStatus[] }[] = [
+  { label: 'Por despachar (en preparación + empacado)', statuses: ['PROCESSING', 'PACKED'] },
+  { label: 'Activas (sin entregadas ni canceladas)', statuses: ['PENDING', 'PROCESSING', 'PACKED', 'SHIPPED'] },
+  { label: 'Despachadas (en camino + entregado)', statuses: ['SHIPPED', 'DELIVERED'] },
+];
 
 /** Columnas de la tabla (encabezado y filas comparten la misma plantilla). */
 const GRID =
@@ -168,8 +176,26 @@ export default function Orders() {
   // campana y la búsqueda rápida pueden abrir esta página ya filtrada.
   const [params, setParams] = useSearchParams();
   const searchQuery = params.get('q') ?? '';
-  const statusParam = params.get('status') as OrderStatus | null;
-  const statusFilter: OrderStatus | 'ALL' = statusParam && STATUS_TONES[statusParam] ? statusParam : 'ALL';
+  // Varios estados a la vez, separados por coma: ?status=PROCESSING,PACKED.
+  // El Dashboard enlaza con uno solo, que es el mismo formato.
+  const statusFilter = useMemo(
+    () =>
+      new Set(
+        (params.get('status') ?? '')
+          .split(',')
+          .filter((s): s is OrderStatus => !!STATUS_TONES[s as OrderStatus]),
+      ),
+    [params],
+  );
+  const allStatuses = statusFilter.size === 0;
+  const setStatuses = (next: Set<OrderStatus>) =>
+    setParam('status', next.size ? STATUS_ORDER.filter((s) => next.has(s)).join(',') : null);
+  const toggleStatus = (s: OrderStatus) => {
+    const next = new Set(statusFilter);
+    if (next.has(s)) next.delete(s);
+    else next.add(s);
+    setStatuses(next);
+  };
   const openOrderId = params.get('order');
 
   const setParam = (key: string, value: string | null) =>
@@ -250,8 +276,8 @@ export default function Orders() {
   }, [baseFiltered]);
 
   const filteredOrders = useMemo(
-    () => (statusFilter === 'ALL' ? baseFiltered : baseFiltered.filter((o) => o.status === statusFilter)),
-    [baseFiltered, statusFilter],
+    () => (allStatuses ? baseFiltered : baseFiltered.filter((o) => statusFilter.has(o.status))),
+    [baseFiltered, statusFilter, allStatuses],
   );
 
   // Opciones de canal y ciudad salen de los datos, ordenadas por frecuencia.
@@ -276,7 +302,7 @@ export default function Orders() {
   const periodUnits = activeOrders.reduce((s, o) => s + units(o), 0);
 
   // --- Paginación: vuelve a la 1 cuando cambian los filtros -----------------
-  const filterKey = [searchQuery, statusFilter, dateFilter, customRange.start, customRange.end, labelFilter, channelFilter, cityFilter].join('|');
+  const filterKey = [searchQuery, [...statusFilter].join(','), dateFilter, customRange.start, customRange.end, labelFilter, channelFilter, cityFilter].join('|');
   const pageCount = Math.max(1, Math.ceil(filteredOrders.length / PAGE_SIZE));
   const page = Math.min(pageState.key === filterKey ? pageState.page : 1, pageCount);
   const setPage = (p: number) => setPageState({ key: filterKey, page: p });
@@ -451,27 +477,31 @@ export default function Orders() {
         </button>
       </div>
 
-      {/* ── Estados como pestañas con conteo ── */}
+      {/* ── Estados como pestañas con conteo: se pueden combinar ── */}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
         <button
           type="button"
-          onClick={() => setParam('status', null)}
+          onClick={() => setStatuses(new Set())}
           className={cn(
             'flex flex-col gap-1.5 rounded-2xl px-3.5 py-3 text-left transition-colors',
-            statusFilter === 'ALL' ? 'bg-black text-white' : 'bg-white hover:bg-cream',
+            allStatuses ? 'bg-black text-white' : 'bg-white hover:bg-cream',
           )}
         >
-          <span className={cn('text-[13px] font-medium', statusFilter === 'ALL' ? 'text-[#D9D3C8]' : 'text-stone-dark')}>Todas</span>
-          <span className="font-serif text-[28px] leading-none">{baseFiltered.length}</span>
+          <span className={cn('text-[13px] font-medium', allStatuses ? 'text-[#D9D3C8]' : 'text-stone-dark')}>
+            {allStatuses ? 'Todas' : `${statusFilter.size} estados · ver todas`}
+          </span>
+          <span className="font-serif text-[28px] leading-none">{allStatuses ? baseFiltered.length : filteredOrders.length}</span>
         </button>
         {STATUS_ORDER.map((s) => {
           const tone = STATUS_TONES[s];
-          const active = statusFilter === s;
+          const active = statusFilter.has(s);
           return (
             <button
               key={s}
               type="button"
-              onClick={() => setParam('status', active ? null : s)}
+              aria-pressed={active}
+              title={active ? 'Quitar del filtro' : 'Agregar al filtro'}
+              onClick={() => toggleStatus(s)}
               className={cn(
                 'flex flex-col gap-1.5 rounded-2xl px-3.5 py-3 text-left transition-colors',
                 active ? 'bg-black text-white' : 'bg-white hover:bg-cream',
@@ -555,6 +585,49 @@ export default function Orders() {
         </div>
 
         <div className="flex-1" />
+
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            className={cn('pill px-3.5 text-[13px]', !allStatuses && 'border-sage-line bg-sage-soft text-forest')}
+          >
+            {allStatuses
+              ? 'Estado'
+              : statusFilter.size === 1
+                ? STATUS_TONES[[...statusFilter][0]].label
+                : `${statusFilter.size} estados`}
+            <ChevronDown className="h-3.5 w-3.5" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-56">
+            <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">Atajos</DropdownMenuLabel>
+            {STATUS_PRESETS.map((p) => (
+              <DropdownMenuItem key={p.label} onSelect={() => setStatuses(new Set(p.statuses))}>
+                {p.label}
+              </DropdownMenuItem>
+            ))}
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">Elegir estados</DropdownMenuLabel>
+            {STATUS_ORDER.map((s) => (
+              <DropdownMenuCheckboxItem
+                key={s}
+                checked={statusFilter.has(s)}
+                // Se queda abierto para marcar varios seguidos.
+                onSelect={(e) => e.preventDefault()}
+                onCheckedChange={() => toggleStatus(s)}
+                className="gap-2"
+              >
+                <span className="h-2 w-2 rounded-full" style={{ background: STATUS_TONES[s].dot }} />
+                {STATUS_TONES[s].label}
+                <span className="ml-auto text-xs text-muted-foreground">{statusCounts[s]}</span>
+              </DropdownMenuCheckboxItem>
+            ))}
+            {!allStatuses && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => setStatuses(new Set())}>Todos los estados</DropdownMenuItem>
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
 
         <DropdownMenu>
           <DropdownMenuTrigger
