@@ -3,13 +3,29 @@ declare global { interface Window { dataLayer: unknown[] } }
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { AxiosError } from 'axios';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useCreateManualOrder, type ManualOrderItem } from '@/hooks/useOrders';
 import { useProducts } from '@/hooks/useProducts';
-import { Trash2, Plus, Search, ChevronRight, ShoppingBag, UserCheck, X } from 'lucide-react';
+import {
+  Banknote,
+  Check,
+  CheckCircle2,
+  ChevronRight,
+  Circle,
+  CreditCard,
+  MessageCircle,
+  Minus,
+  Plus,
+  Search,
+  ShoppingBag,
+  Store,
+  Trash2,
+  UserCheck,
+  X,
+} from 'lucide-react';
+import { avatarBg, initials } from '@/lib/order-status';
+import { cn } from '@/lib/utils';
 import { useCustomerSearch, type CustomerMatch } from '@/hooks/useUsers';
 import { useCheckoutLead } from '@/hooks/useCheckoutLeads';
 import { leadDisplayName } from '@/lib/checkout-leads';
@@ -74,12 +90,12 @@ export default function ManualOrderEditor() {
   // Items
   const [lineItems, setLineItems] = useState<LineItem[]>([]);
   const [productSearch, setProductSearch] = useState('');
-  const [showProductSearch, setShowProductSearch] = useState(false);
 
   // Pago
   const [paymentMethod, setPaymentMethod] = useState<'WHATSAPP' | 'CASH_ON_DELIVERY' | 'WOMPI' | 'MERCADO_LIBRE'>('WHATSAPP');
   const [shippingCost, setShippingCost] = useState(0);
   const [discount, setDiscount] = useState(0);
+  const [discountMode, setDiscountMode] = useState<'amount' | 'percent'>('amount');
   const [notes, setNotes] = useState('');
 
   const [error, setError] = useState<string | null>(null);
@@ -183,8 +199,7 @@ export default function ManualOrderEditor() {
         variantName: variant?.name,
       },
     ]);
-    setProductSearch('');
-    setShowProductSearch(false);
+    // La búsqueda queda abierta para poder sumar varias variantes seguidas.
   };
 
   const updateItem = (key: number, field: 'quantity' | 'price', value: number) => {
@@ -222,11 +237,44 @@ export default function ManualOrderEditor() {
     return `hoy en catálogo: ${formatCurrency(current)}`;
   };
 
+  /** Precio de catálogo de un producto o de una de sus variantes. */
+  const catalogPrice = (productId: string, variantId?: string) => {
+    const product = products.find((p) => p.id === productId);
+    if (!product) return undefined;
+    const variant = variantId ? product.variants?.find((v) => v.id === variantId) : undefined;
+    return variant?.price ?? product.price;
+  };
+
+  /**
+   * Cambia la variante de una línea. El precio sigue al de la nueva variante
+   * solo si la línea tenía el de catálogo; si ya se había negociado otro (o
+   * viene congelado de un carrito), se respeta.
+   */
+  const changeVariant = (key: number, variantId: string) => {
+    setLineItems((prev) =>
+      prev.map((item) => {
+        if (item._key !== key) return item;
+        const product = products.find((p) => p.id === item.productId);
+        const variant = product?.variants?.find((v) => v.id === variantId);
+        const wasCatalog = item.price === catalogPrice(item.productId, item.variantId);
+        return {
+          ...item,
+          variantId: variant?.id,
+          variantName: variant?.name,
+          price: wasCatalog ? (catalogPrice(item.productId, variant?.id) ?? item.price) : item.price,
+        };
+      }),
+    );
+  };
+
   const subtotal = lineItems.reduce((acc, item) => acc + item.price * item.quantity, 0);
+  const units = lineItems.reduce((acc, item) => acc + item.quantity, 0);
   const preDiscountTotal = subtotal + shippingCost;
+  // El descuento en % se calcula sobre los productos, no sobre el envío.
+  const discountAmount = discountMode === 'percent' ? Math.round((subtotal * Math.min(discount, 100)) / 100) : discount;
   // Clamp so the discount can never push the total below zero, even if items
   // are removed after a discount was entered.
-  const effectiveDiscount = Math.min(Math.max(0, discount), preDiscountTotal);
+  const effectiveDiscount = Math.min(Math.max(0, discountAmount), preDiscountTotal);
   const total = preDiscountTotal - effectiveDiscount;
 
   const handleSubmit = async () => {
@@ -305,106 +353,121 @@ export default function ManualOrderEditor() {
     }
   };
 
-  return (
-    <div className="pb-10">
-      {/* Sticky action bar */}
-      <div className="sticky top-0 z-20 -mx-4 mb-6 border-b bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:-mx-6 sm:px-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex items-center gap-1 text-sm text-muted-foreground">
-              <Link to="/orders" className="hover:text-foreground">Órdenes</Link>
-              <ChevronRight className="h-3.5 w-3.5" />
-              <span className="truncate text-foreground">
-                {leadId ? 'Cerrar carrito abandonado' : 'Nueva orden manual'}
-              </span>
-            </div>
-            <h1 className="truncate text-xl font-bold tracking-tight sm:text-2xl">
-              {leadId ? 'Cerrar carrito abandonado' : 'Nueva orden manual'}
-            </h1>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" onClick={() => navigate('/orders')} disabled={createManualOrder.isPending}>
-              Cancelar
-            </Button>
-            <Button
-              onClick={handleSubmit}
-              disabled={createManualOrder.isPending}
-              className="bg-black text-white hover:bg-gray-800 gap-2"
-            >
-              <Plus className="h-4 w-4" />
-              {createManualOrder.isPending ? 'Creando...' : 'Crear Orden'}
-            </Button>
-          </div>
-        </div>
-      </div>
+  const PAYMENT_OPTIONS: { key: typeof paymentMethod; label: string; icon: typeof MessageCircle }[] = [
+    { key: 'WHATSAPP', label: 'WhatsApp', icon: MessageCircle },
+    { key: 'WOMPI', label: 'Wompi', icon: CreditCard },
+    { key: 'CASH_ON_DELIVERY', label: 'Contra entrega', icon: Banknote },
+    { key: 'MERCADO_LIBRE', label: 'Mercado Libre', icon: Store },
+  ];
+  const paymentLabel = PAYMENT_OPTIONS.find((p) => p.key === paymentMethod)?.label ?? paymentMethod;
 
-      <div className="mx-auto max-w-3xl space-y-6">
-        {loadingLead && (
-          <div className="rounded border bg-muted/40 p-3 text-sm text-muted-foreground">
-            Cargando el carrito abandonado...
+  const checklist = [
+    { label: 'Cliente', ok: !!customerName.trim() && !!customerPhone.trim() },
+    { label: 'Dirección', ok: !!address.trim() && !!city.trim() && !!state.trim() },
+    { label: 'Productos', ok: lineItems.length > 0 },
+    { label: 'Pago', ok: !!paymentMethod },
+  ];
+
+  const searchResults = productSearch.trim() ? filteredProducts.slice(0, 8) : [];
+  const title = leadId ? 'Cerrar carrito abandonado' : 'Nueva orden manual';
+
+  const fieldLabel = 'mb-1.5 block text-[13px] font-medium text-stone-dark';
+  const required = <span className="text-clay">*</span>;
+  const optional = (text = '(opcional)') => <span className="font-normal text-[#8A7F72]">{text}</span>;
+
+  const step = (n: number, label: string, extra?: React.ReactNode) => (
+    <div className="flex items-center gap-3">
+      <span className="flex h-[30px] w-[30px] flex-none items-center justify-center rounded-full bg-forest font-serif text-[15px] font-medium text-white">
+        {n}
+      </span>
+      <span className="flex-1 font-serif text-2xl">{label}</span>
+      {extra}
+    </div>
+  );
+
+  const thumbOf = (productId: string, variantId?: string) => {
+    const product = products.find((p) => p.id === productId);
+    const variant = variantId ? product?.variants?.find((v) => v.id === variantId) : undefined;
+    return variant?.images?.[0] || product?.images?.[0];
+  };
+
+  return (
+    <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
+      {/* ── Formulario ── */}
+      <div className="panel flex flex-col gap-4 p-4 sm:p-6">
+        <div className="flex flex-col gap-1.5 pb-1">
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Link to="/orders" className="hover:text-ink">
+              Órdenes
+            </Link>
+            <ChevronRight className="h-3.5 w-3.5" />
+            <span className="truncate text-ink">{title}</span>
           </div>
+          <h1 className="font-serif text-4xl font-normal leading-[1.05] tracking-tight sm:text-[46px]">{title}</h1>
+        </div>
+
+        {loadingLead && (
+          <div className="rounded-2xl bg-white p-3 text-sm text-muted-foreground">Cargando el carrito abandonado...</div>
         )}
 
         {lead && (
-          <div className="rounded border border-blue-200 bg-blue-50 p-3 text-sm">
-            <div className="flex items-start gap-2">
-              <ShoppingBag className="mt-0.5 h-4 w-4 shrink-0 text-blue-700" />
-              <div className="space-y-1">
-                <p className="font-medium text-blue-900">
-                  Carrito abandonado de {leadDisplayName(lead) || lead.email}
+          <div className="flex items-start gap-2.5 rounded-2xl border border-sand-line bg-sand p-3.5 text-sm text-sand-ink">
+            <ShoppingBag className="mt-0.5 h-4 w-4 shrink-0" />
+            <div className="space-y-1">
+              <p className="font-medium">Carrito abandonado de {leadDisplayName(lead) || lead.email}</p>
+              {lead.freeShippingGap !== null && (
+                <p>
+                  Agregando {formatCurrency(lead.freeShippingGap)} más, el envío le sale gratis: puede salir más barato que
+                  bajarle el envío.
                 </p>
-                {lead.freeShippingGap !== null && (
-                  <p className="text-blue-800">
-                    Agregando {formatCurrency(lead.freeShippingGap)} más, el envío
-                    le sale gratis: puede salir más barato que bajarle el envío.
-                  </p>
-                )}
-                {/* Si ya compró, crear otra orden duplica la venta y descuenta
-                    el stock dos veces. Es el error que no se puede deshacer
-                    solo, asi que se avisa antes y no despues. */}
-                {lead.converted && (
-                  <p className="font-medium text-red-700">
-                    Ojo: este cliente ya tiene una orden posterior al carrito.
-                    Revisa antes de crear otra.
-                  </p>
-                )}
-              </div>
+              )}
+              {/* Si ya compró, crear otra orden duplica la venta y descuenta
+                  el stock dos veces. Es el error que no se puede deshacer
+                  solo, asi que se avisa antes y no despues. */}
+              {lead.converted && (
+                <p className="font-medium text-destructive">
+                  Ojo: este cliente ya tiene una orden posterior al carrito. Revisa antes de crear otra.
+                </p>
+              )}
             </div>
           </div>
         )}
 
-        {error && (
-          <div className="bg-red-50 text-red-700 text-sm p-3 rounded border border-red-200">
-            {error}
-          </div>
-        )}
-
-        {/* ── CLIENTE ── */}
-        <section className="space-y-3">
-          <h3 className="font-semibold text-sm uppercase tracking-wide text-gray-500 border-b pb-1">
-            Cliente
-          </h3>
+        {/* ── 1. Cliente ── */}
+        <section className="flex flex-col gap-3.5 rounded-[20px] bg-white p-5">
+          {step(
+            1,
+            'Cliente',
+            selectedCustomer && (
+              <span className="flex items-center gap-1.5 rounded-full bg-sage-soft px-2.5 py-[5px] text-xs font-medium text-forest">
+                <UserCheck className="h-3.5 w-3.5" /> Cliente existente
+              </span>
+            ),
+          )}
 
           {/* Al convertir un carrito el cliente ya viene dado, y cambiarlo
               rompería el cruce por correo que marca el lead como convertido. */}
           {!leadId && (
             <div className="relative">
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-                <Input
-                  className="pl-9"
-                  placeholder="Buscar cliente existente por nombre, teléfono o correo..."
+              <label className="flex h-11 items-center gap-2.5 rounded-xl border border-line bg-paper px-3.5 focus-within:border-forest focus-within:bg-white focus-within:shadow-[0_0_0_3px_#DFE9DB]">
+                <Search className="h-4 w-4 flex-none text-[#8A7F72]" />
+                <input
+                  className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[#8A7F72]"
+                  placeholder="Buscar cliente existente por nombre, teléfono o correo…"
                   value={customerQuery}
-                  onChange={(e) => { setCustomerQuery(e.target.value); setShowCustomerResults(true); }}
+                  onChange={(e) => {
+                    setCustomerQuery(e.target.value);
+                    setShowCustomerResults(true);
+                  }}
                   onFocus={() => setShowCustomerResults(true)}
                   onBlur={() => setShowCustomerResults(false)}
                 />
-              </div>
+              </label>
 
               {showCustomerResults && customerQuery.trim().length >= 2 && (
-                <div className="absolute z-50 w-full mt-1 bg-white border rounded-md shadow-lg max-h-72 overflow-y-auto">
+                <div className="absolute z-50 mt-1.5 max-h-72 w-full overflow-y-auto rounded-2xl border border-line bg-white p-1.5 shadow-[0_24px_60px_-18px_rgba(31,30,26,0.38)]">
                   {customerMatches.length === 0 ? (
-                    <p className="p-3 text-sm text-gray-500">
+                    <p className="p-3 text-sm text-muted-foreground">
                       {searchingCustomers || customerQuery !== debouncedCustomerQuery ? 'Buscando...' : 'Sin resultados'}
                     </p>
                   ) : (
@@ -414,18 +477,29 @@ export default function ManualOrderEditor() {
                         type="button"
                         // mouseDown y no click: el blur del input cierra la
                         // lista antes de que el click alcance a llegar.
-                        onMouseDown={(e) => { e.preventDefault(); selectCustomer(c); }}
-                        className="w-full text-left px-4 py-2 hover:bg-gray-50 text-sm border-t first:border-t-0"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          selectCustomer(c);
+                        }}
+                        className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-sm hover:bg-cream"
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-medium truncate">{c.name || 'Sin nombre'}</span>
-                          <span className="text-xs text-gray-400 shrink-0">
-                            {c.ordersCount} {c.ordersCount === 1 ? 'orden' : 'órdenes'}
+                        <span
+                          className="flex h-9 w-9 flex-none items-center justify-center rounded-full font-serif text-sm font-medium"
+                          style={{ background: avatarBg(c.name || c.phone) }}
+                        >
+                          {initials(c.name || '?')}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center justify-between gap-2">
+                            <span className="truncate font-medium">{c.name || 'Sin nombre'}</span>
+                            <span className="shrink-0 text-xs text-muted-foreground">
+                              {c.ordersCount} {c.ordersCount === 1 ? 'orden' : 'órdenes'}
+                            </span>
                           </span>
-                        </div>
-                        <div className="text-xs text-gray-500 truncate">
-                          {[c.phone, c.email, [c.city, c.state].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}
-                        </div>
+                          <span className="block truncate text-xs text-muted-foreground">
+                            {[c.phone, c.email, [c.city, c.state].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}
+                          </span>
+                        </span>
                       </button>
                     ))
                   )}
@@ -435,18 +509,18 @@ export default function ManualOrderEditor() {
           )}
 
           {selectedCustomer && (
-            <div className="flex items-center justify-between gap-2 rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm">
-              <span className="flex items-center gap-2 text-emerald-800 min-w-0">
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-sage-line bg-[#F3F7F1] px-3 py-2 text-sm">
+              <span className="flex min-w-0 items-center gap-2 text-forest">
                 <UserCheck className="h-4 w-4 shrink-0" />
                 <span className="truncate">
-                  Cliente existente: <strong>{selectedCustomer.name || selectedCustomer.phone}</strong>
-                  {' '}({selectedCustomer.ordersCount} {selectedCustomer.ordersCount === 1 ? 'orden' : 'órdenes'})
+                  Ligada a <strong>{selectedCustomer.name || selectedCustomer.phone}</strong> ({selectedCustomer.ordersCount}{' '}
+                  {selectedCustomer.ordersCount === 1 ? 'orden' : 'órdenes'})
                 </span>
               </span>
               <button
                 type="button"
                 onClick={() => setSelectedCustomer(null)}
-                className="text-emerald-700 hover:text-emerald-900"
+                className="rounded-full p-1 text-forest hover:bg-sage-soft"
                 title="Desvincular (los datos escritos se conservan)"
               >
                 <X className="h-4 w-4" />
@@ -454,275 +528,468 @@ export default function ManualOrderEditor() {
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <Label>Nombre <span className="text-red-500">*</span></Label>
-              <Input value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="Nombre completo" />
-            </div>
-            <div className="space-y-1">
-              <Label>Teléfono <span className="text-red-500">*</span></Label>
-              <Input value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} placeholder="3001234567" />
-            </div>
-          </div>
-          <div className="space-y-1">
-            <Label>Email <span className="text-gray-400 text-xs">(opcional)</span></Label>
-            <Input value={customerEmail} onChange={(e) => handleEmailChange(e.target.value)} placeholder="cliente@email.com" type="email" />
+          <div className="grid gap-2.5 sm:grid-cols-3">
+            <label>
+              <span className={fieldLabel}>Nombre {required}</span>
+              <Input value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="Nombre completo" className="h-11" />
+            </label>
+            <label>
+              <span className={fieldLabel}>Teléfono {required}</span>
+              <Input value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} placeholder="3001234567" className="h-11" />
+            </label>
+            <label>
+              <span className={fieldLabel}>Email {optional()}</span>
+              <Input
+                value={customerEmail}
+                onChange={(e) => handleEmailChange(e.target.value)}
+                placeholder="cliente@email.com"
+                type="email"
+                className="h-11"
+              />
+            </label>
           </div>
         </section>
 
-        {/* ── DIRECCIÓN ── */}
-        <section className="space-y-3">
-          <h3 className="font-semibold text-sm uppercase tracking-wide text-gray-500 border-b pb-1">
-            Dirección de Envío
-          </h3>
-          <div className="space-y-1">
-            <Label>Dirección <span className="text-red-500">*</span></Label>
-            <Input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Calle 123 # 45-67" />
-          </div>
+        {/* ── 2. Dirección ── */}
+        <section className="flex flex-col gap-3.5 rounded-[20px] bg-white p-5">
+          {step(2, 'Dirección de envío')}
+          <label>
+            <span className={fieldLabel}>Dirección {required}</span>
+            <Input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Calle 123 # 45-67" className="h-11" />
+          </label>
           {/* Departamento primero: la lista de ciudades depende de él. Son
               selects y no texto libre porque el backend busca la tarifa de
               envío por nombre, y un "Bogota" sin tilde no encuentra la de
               "Bogotá". */}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <Label>Departamento <span className="text-red-500">*</span></Label>
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            <div>
+              <span className={fieldLabel}>Departamento {required}</span>
               <Select value={state} onValueChange={handleStateChange}>
-                <SelectTrigger><SelectValue placeholder="Selecciona un departamento" /></SelectTrigger>
+                <SelectTrigger className="h-11">
+                  <SelectValue placeholder="Selecciona un departamento" />
+                </SelectTrigger>
                 <SelectContent>
                   {departments.map((dept) => (
-                    <SelectItem key={dept} value={dept}>{dept}</SelectItem>
+                    <SelectItem key={dept} value={dept}>
+                      {dept}
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
               {unmatchedLocation.state && (
-                <p className="text-xs text-amber-600">
+                <p className="mt-1 text-xs text-clay">
                   La dirección decía «{unmatchedLocation.state}»: elige el departamento en la lista.
                 </p>
               )}
             </div>
-            <div className="space-y-1">
-              <Label>Ciudad <span className="text-red-500">*</span></Label>
+            <div>
+              <span className={fieldLabel}>Ciudad {required}</span>
               <Select value={city} onValueChange={setCity} disabled={!state}>
-                <SelectTrigger>
+                <SelectTrigger className="h-11">
                   <SelectValue placeholder={state ? 'Selecciona una ciudad' : 'Elige primero el departamento'} />
                 </SelectTrigger>
                 <SelectContent>
                   {cityOptions.map((option) => (
-                    <SelectItem key={option} value={option}>{option}</SelectItem>
+                    <SelectItem key={option} value={option}>
+                      {option}
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
               {unmatchedLocation.city && (
-                <p className="text-xs text-amber-600">
-                  La dirección decía «{unmatchedLocation.city}»: elige la ciudad en la lista.
-                </p>
+                <p className="mt-1 text-xs text-clay">La dirección decía «{unmatchedLocation.city}»: elige la ciudad en la lista.</p>
               )}
             </div>
           </div>
         </section>
 
-        {/* ── PRODUCTOS ── */}
-        <section className="space-y-3">
-          <h3 className="font-semibold text-sm uppercase tracking-wide text-gray-500 border-b pb-1">
-            Productos
-          </h3>
+        {/* ── 3. Productos ── */}
+        <section className="flex flex-col gap-3.5 rounded-[20px] bg-white p-5">
+          {step(
+            3,
+            'Productos',
+            units > 0 && (
+              <span className="text-[13px] text-muted-foreground">
+                {units} {units === 1 ? 'unidad' : 'unidades'}
+              </span>
+            ),
+          )}
 
-          {/* Buscador */}
-          <div className="relative">
-            <div className="flex items-center gap-2">
-              <div className="relative flex-1">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-                <Input
-                  className="pl-9"
-                  placeholder="Buscar producto..."
-                  value={productSearch}
-                  onChange={(e) => { setProductSearch(e.target.value); setShowProductSearch(true); }}
-                  onFocus={() => setShowProductSearch(true)}
-                />
-              </div>
-            </div>
-
-            {showProductSearch && productSearch && (
-              <div className="absolute z-50 w-full mt-1 bg-white border rounded-md shadow-lg max-h-60 overflow-y-auto">
-                {filteredProducts.length === 0 ? (
-                  <p className="p-3 text-sm text-gray-500">Sin resultados</p>
-                ) : (
-                  filteredProducts.map((product) => (
-                    <div key={product.id}>
-                      {/* Producto principal — siempre visible */}
-                      <button
-                        className="w-full text-left px-4 py-2 hover:bg-gray-50 flex items-center gap-3 text-sm"
-                        onClick={() => addProduct(product)}
-                      >
+          <div
+            className={cn(
+              'overflow-hidden rounded-[14px] border',
+              productSearch ? 'border-forest shadow-[0_0_0_3px_#DFE9DB]' : 'border-line',
+            )}
+          >
+            <label className="flex h-11 items-center gap-2.5 px-3.5">
+              <Search className="h-4 w-4 flex-none text-[#8A7F72]" />
+              <input
+                className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[#8A7F72]"
+                placeholder="Buscar producto para agregar…"
+                value={productSearch}
+                onChange={(e) => setProductSearch(e.target.value)}
+              />
+              {productSearch && (
+                <>
+                  <span className="text-xs text-[#8A7F72]">
+                    {filteredProducts.length} {filteredProducts.length === 1 ? 'resultado' : 'resultados'}
+                  </span>
+                  <button type="button" onClick={() => setProductSearch('')} aria-label="Limpiar" className="rounded-full p-1 hover:bg-cream">
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </>
+              )}
+            </label>
+            {productSearch && (
+              <div className="flex max-h-80 flex-col overflow-y-auto border-t border-[#EEE8DC] p-1.5">
+                {searchResults.length === 0 && <p className="p-3 text-sm text-muted-foreground">Sin resultados</p>}
+                {searchResults.map((product) => {
+                  const hasVariants = !!product.variants && product.variants.length > 0;
+                  const total = hasVariants ? product.variants!.reduce((s, v) => s + (v.stock ?? 0), 0) : product.stock;
+                  return (
+                    <div key={product.id} className="flex flex-col">
+                      <div className="group flex items-center gap-3 rounded-[10px] p-2 hover:bg-cream">
                         {product.images?.[0] ? (
-                          <img src={product.images[0]} alt="" className="w-8 h-8 object-cover rounded" />
+                          <img src={product.images[0]} alt="" className="h-10 w-10 flex-none rounded-[10px] object-cover" />
                         ) : (
-                          <div className="w-8 h-8 rounded bg-gray-100 flex-shrink-0" />
+                          <div className="h-10 w-10 flex-none rounded-[10px] bg-[repeating-linear-gradient(135deg,#EEE7D4_0_5px,#E3D9C1_5px_10px)]" />
                         )}
-                        <span className="font-medium">{product.name}</span>
-                        {product.variants && product.variants.length > 0 && (
-                          <span className="text-xs text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded">base</span>
-                        )}
-                        <span className="ml-auto text-gray-500">{formatCurrency(product.price)}</span>
-                      </button>
-                      {/* Variantes indentadas debajo del producto */}
-                      {product.variants?.map((variant) => (
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-sm font-medium">{product.name}</div>
+                          <div className={cn('truncate text-xs', total <= 5 ? 'text-clay' : 'text-muted-foreground')}>
+                            {[product.universe?.name, product.category?.name].filter(Boolean).join(' · ')}
+                            {' · '}
+                            {total <= 5 ? `solo ${total} en stock` : `${total} en stock`}
+                          </div>
+                        </div>
+                        <span className="font-serif text-base font-medium">{formatCurrency(product.price)}</span>
                         <button
-                          key={variant.id}
-                          className="w-full text-left pl-10 pr-4 py-2 hover:bg-gray-50 flex items-center gap-3 text-sm border-t border-gray-50"
-                          onClick={() => addProduct(product, variant)}
+                          type="button"
+                          onClick={() => addProduct(product)}
+                          className="flex items-center gap-1.5 rounded-full bg-black px-3 py-[7px] text-xs font-medium text-white hover:bg-forest"
                         >
-                          {(variant.images?.[0] || product.images?.[0]) ? (
-                            <img src={variant.images?.[0] ?? product.images[0]} alt="" className="w-6 h-6 object-cover rounded flex-shrink-0 opacity-80" />
-                          ) : (
-                            <div className="w-6 h-6 rounded bg-gray-100 flex-shrink-0" />
-                          )}
-                          <span className="text-gray-600">{variant.name}</span>
-                          <span className="ml-auto text-gray-500">{formatCurrency(variant.price ?? product.price)}</span>
+                          <Plus className="h-3.5 w-3.5" /> {hasVariants ? 'Base' : 'Agregar'}
                         </button>
+                      </div>
+                      {/* Variantes debajo del producto */}
+                      {product.variants?.map((variant) => (
+                        <div key={variant.id} className="flex items-center gap-3 rounded-[10px] py-1.5 pl-[60px] pr-2 hover:bg-cream">
+                          <span className="min-w-0 flex-1 truncate text-[13px] text-stone-dark">
+                            {variant.name}
+                            <span className={cn('ml-2 text-xs', variant.stock <= 5 ? 'text-clay' : 'text-muted-foreground')}>
+                              {variant.stock} uds
+                            </span>
+                          </span>
+                          <span className="text-[13px] text-muted-foreground">{formatCurrency(variant.price ?? product.price)}</span>
+                          <button
+                            type="button"
+                            onClick={() => addProduct(product, variant)}
+                            className="flex items-center gap-1 rounded-full border border-line bg-white px-2.5 py-1 text-xs font-medium hover:bg-sage-soft"
+                          >
+                            <Plus className="h-3 w-3" /> Agregar
+                          </button>
+                        </div>
                       ))}
                     </div>
-                  ))
-                )}
+                  );
+                })}
               </div>
             )}
           </div>
 
-          {/* Tabla de items */}
           {lineItems.length > 0 && (
-            <div className="border rounded-md overflow-hidden">
-              <table className="w-full text-sm">
-                <thead className="bg-gray-50">
-                  <tr>
-                    <th className="text-left p-2 font-medium text-gray-600">Producto</th>
-                    <th className="text-center p-2 font-medium text-gray-600 w-20">Cant.</th>
-                    <th className="text-right p-2 font-medium text-gray-600 w-32">P. Unit.</th>
-                    <th className="text-right p-2 font-medium text-gray-600 w-32">Subtotal</th>
-                    <th className="w-10"></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {lineItems.map((item) => (
-                    <tr key={item._key} className="border-t">
-                      <td className="p-2">
-                        <span className="font-medium">{item.productName}</span>
-                        {item.variantName && (
-                          <span className="text-gray-400 text-xs block">{item.variantName}</span>
-                        )}
+            <>
+              <div className="mt-1 text-xs font-medium uppercase tracking-[0.06em] text-muted-foreground">En la orden</div>
+              <div className="flex flex-col gap-2">
+                {lineItems.map((item) => {
+                  const product = products.find((p) => p.id === item.productId);
+                  const variants = product?.variants ?? [];
+                  const thumb = thumbOf(item.productId, item.variantId);
+                  const warning = lineWarning(item);
+                  return (
+                    <div
+                      key={item._key}
+                      className="grid grid-cols-[52px_minmax(0,1fr)_auto] items-center gap-x-3.5 gap-y-2.5 rounded-2xl bg-paper p-2.5 md:grid-cols-[52px_minmax(0,1fr)_200px_112px_96px_32px]"
+                    >
+                      {thumb ? (
+                        <img src={thumb} alt="" className="h-[52px] w-[52px] rounded-xl object-cover" />
+                      ) : (
+                        <div className="h-[52px] w-[52px] rounded-xl bg-[repeating-linear-gradient(135deg,#DFE9DB_0_6px,#CFDDC9_6px_12px)]" />
+                      )}
+                      <div className="min-w-0">
+                        <div className="truncate text-[15px] font-medium">{item.productName}</div>
+                        {/* El precio se puede ajustar a lo negociado. */}
+                        <label className="flex items-center gap-1 text-[13px] text-muted-foreground">
+                          $
+                          <input
+                            type="number"
+                            min={0}
+                            value={item.price}
+                            onChange={(e) => updateItem(item._key, 'price', Math.max(0, Number(e.target.value)))}
+                            className="w-20 rounded-md border border-transparent bg-transparent px-1 py-0.5 hover:border-line focus:border-forest focus:bg-white focus:outline-none"
+                            aria-label="Precio unitario"
+                          />
+                          c/u
+                        </label>
                         {/* Red de seguridad al convertir: si el producto bajó de
                             precio hay que cobrarle lo menos, y si subió conviene
                             saber que se está honrando el precio viejo. */}
-                        {lineWarning(item) && (
-                          <span className="text-amber-600 text-xs block">
-                            {lineWarning(item)}
-                          </span>
+                        {warning && <span className="block text-xs text-clay">{warning}</span>}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => removeItem(item._key)}
+                        aria-label="Quitar producto"
+                        className="flex h-8 w-8 items-center justify-center rounded-full text-[#8A7F72] hover:bg-clay-soft hover:text-clay md:order-last"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                      <div className="col-span-3 md:col-span-1">
+                        {variants.length > 0 ? (
+                          <Select value={item.variantId ?? ''} onValueChange={(v) => changeVariant(item._key, v)}>
+                            <SelectTrigger className="h-[38px] rounded-[10px] text-[13px]">
+                              <SelectValue placeholder="Producto base" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {variants.map((v) => (
+                                <SelectItem key={v.id} value={v.id}>
+                                  {v.name} · {v.stock} uds
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        ) : (
+                          <div className="flex h-[38px] items-center rounded-[10px] border border-dashed border-line px-3 text-[13px] text-[#8A7F72]">
+                            Sin variantes
+                          </div>
                         )}
-                      </td>
-                      <td className="p-2">
-                        <input
-                          type="number"
-                          min={1}
-                          value={item.quantity}
-                          onChange={(e) => updateItem(item._key, 'quantity', Math.max(1, Number(e.target.value)))}
-                          className="w-16 text-center border rounded px-1 py-0.5 text-sm"
-                        />
-                      </td>
-                      <td className="p-2">
-                        <input
-                          type="number"
-                          min={0}
-                          value={item.price}
-                          onChange={(e) => updateItem(item._key, 'price', Math.max(0, Number(e.target.value)))}
-                          className="w-28 text-right border rounded px-1 py-0.5 text-sm"
-                        />
-                      </td>
-                      <td className="p-2 text-right font-medium">{formatCurrency(item.price * item.quantity)}</td>
-                      <td className="p-2">
-                        <button onClick={() => removeItem(item._key)} className="text-red-400 hover:text-red-600">
-                          <Trash2 className="h-4 w-4" />
+                      </div>
+                      <div className="col-span-2 flex h-[38px] items-center justify-between rounded-full border border-line bg-white px-1 md:col-span-1">
+                        <button
+                          type="button"
+                          onClick={() => updateItem(item._key, 'quantity', Math.max(1, item.quantity - 1))}
+                          disabled={item.quantity <= 1}
+                          aria-label="Quitar una unidad"
+                          className="flex h-[30px] w-[30px] items-center justify-center rounded-full hover:bg-cream disabled:text-[#C9C1B3]"
+                        >
+                          <Minus className="h-3.5 w-3.5" />
                         </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                        <span className="text-[15px] font-medium tabular-nums">{item.quantity}</span>
+                        <button
+                          type="button"
+                          onClick={() => updateItem(item._key, 'quantity', item.quantity + 1)}
+                          aria-label="Agregar una unidad"
+                          className="flex h-[30px] w-[30px] items-center justify-center rounded-full bg-black text-white hover:bg-forest"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                      <span className="text-right font-serif text-lg font-medium">{formatCurrency(item.price * item.quantity)}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
           )}
 
-          {lineItems.length === 0 && (
-            <p className="text-sm text-gray-400 text-center py-4 border rounded-md border-dashed">
+          {lineItems.length === 0 && !productSearch && (
+            <p className="rounded-[14px] border border-dashed border-line py-6 text-center text-sm text-muted-foreground">
               Busca y agrega productos a la orden
             </p>
           )}
         </section>
 
-        {/* ── PAGO Y ENVÍO ── */}
-        <section className="space-y-3">
-          <h3 className="font-semibold text-sm uppercase tracking-wide text-gray-500 border-b pb-1">
-            Pago y Envío
-          </h3>
-          <div className="space-y-1">
-            <Label>Método de pago</Label>
-            <Select value={paymentMethod} onValueChange={(v) => setPaymentMethod(v as typeof paymentMethod)}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="WHATSAPP">WhatsApp</SelectItem>
-                <SelectItem value="CASH_ON_DELIVERY">Contra Entrega</SelectItem>
-                <SelectItem value="WOMPI">Wompi</SelectItem>
-                <SelectItem value="MERCADO_LIBRE">Mercado Libre</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <Label>Costo de envío</Label>
-              <Input
-                type="number"
-                min={0}
-                value={shippingCost}
-                onChange={(e) => setShippingCost(Math.max(0, Number(e.target.value)))}
-                placeholder="0"
-              />
-            </div>
-            <div className="space-y-1">
-              <Label>Descuento <span className="text-gray-400 text-xs">(opcional)</span></Label>
-              <Input
-                type="number"
-                min={0}
-                value={discount}
-                onChange={(e) => setDiscount(Math.max(0, Number(e.target.value)))}
-                placeholder="0"
-              />
+        {/* ── 4. Pago y envío ── */}
+        <section className="flex flex-col gap-3.5 rounded-[20px] bg-white p-5">
+          {step(4, 'Pago y envío')}
+          <div>
+            <span className="mb-2 block text-[13px] font-medium text-stone-dark">Método de pago</span>
+            <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+              {PAYMENT_OPTIONS.map(({ key, label, icon: Icon }) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setPaymentMethod(key)}
+                  aria-pressed={paymentMethod === key}
+                  className={cn(
+                    'flex h-12 items-center justify-center gap-2 rounded-[14px] text-sm font-medium transition-colors',
+                    paymentMethod === key ? 'bg-forest text-white' : 'border border-line bg-white hover:bg-paper',
+                  )}
+                >
+                  <Icon className="h-4 w-4" /> {label}
+                </button>
+              ))}
             </div>
           </div>
-          <div className="space-y-1">
-            <Label>Notas internas <span className="text-gray-400 text-xs">(opcional)</span></Label>
-            <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Ej: Cliente pagó por Nequi" />
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            <label>
+              <span className={fieldLabel}>Costo de envío</span>
+              <span className="flex h-11 items-center gap-1.5 rounded-xl border border-line bg-white px-3.5 focus-within:border-forest focus-within:shadow-[0_0_0_3px_#DFE9DB]">
+                <span className="text-[#8A7F72]">$</span>
+                <input
+                  type="number"
+                  min={0}
+                  value={shippingCost}
+                  onChange={(e) => setShippingCost(Math.max(0, Number(e.target.value)))}
+                  placeholder="0"
+                  className="min-w-0 flex-1 bg-transparent text-sm outline-none"
+                />
+              </span>
+            </label>
+            <div>
+              <span className={fieldLabel}>Descuento {optional()}</span>
+              <span className="flex h-11 items-center gap-1.5 rounded-xl border border-line bg-white pl-3.5 pr-1.5 focus-within:border-forest focus-within:shadow-[0_0_0_3px_#DFE9DB]">
+                <span className="text-[#8A7F72]">{discountMode === 'percent' ? '%' : '$'}</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={discountMode === 'percent' ? 100 : undefined}
+                  value={discount}
+                  onChange={(e) => setDiscount(Math.max(0, Number(e.target.value)))}
+                  placeholder="0"
+                  aria-label="Descuento"
+                  className="min-w-0 flex-1 bg-transparent text-sm outline-none"
+                />
+                <span className="flex rounded-lg bg-[#ECE9E2] p-0.5">
+                  {(
+                    [
+                      ['amount', '$'],
+                      ['percent', '%'],
+                    ] as const
+                  ).map(([mode, label]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => {
+                        setDiscountMode(mode);
+                        setDiscount(0);
+                      }}
+                      aria-pressed={discountMode === mode}
+                      className={cn(
+                        'rounded-md px-2.5 py-1 text-xs font-medium',
+                        discountMode === mode ? 'bg-white shadow-sm' : 'text-stone-dark',
+                      )}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </span>
+              </span>
+            </div>
           </div>
+          <label>
+            <span className={fieldLabel}>Notas internas {optional()}</span>
+            <textarea
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Ej: Cliente pagó por Nequi"
+              rows={2}
+              className="h-[72px] w-full resize-none rounded-xl border border-line bg-white px-3.5 py-3 text-sm outline-none placeholder:text-[#A39A8E] focus:border-forest focus:shadow-[0_0_0_3px_#DFE9DB]"
+            />
+          </label>
         </section>
+      </div>
 
-        {/* ── TOTAL ── */}
-        <div className="bg-gray-50 rounded-md p-4 flex flex-col gap-1 text-sm">
-          <div className="flex justify-between text-gray-600">
-            <span>Subtotal productos</span>
-            <span>{formatCurrency(subtotal)}</span>
-          </div>
-          <div className="flex justify-between text-gray-600">
-            <span>Envío</span>
-            <span>{formatCurrency(shippingCost)}</span>
-          </div>
-          {effectiveDiscount > 0 && (
-            <div className="flex justify-between text-emerald-600">
-              <span>Descuento</span>
-              <span>−{formatCurrency(effectiveDiscount)}</span>
+      {/* ── Resumen fijo ── */}
+      <aside className="panel flex flex-col gap-4 p-5 sm:p-[22px] xl:sticky xl:top-4">
+        <div className="flex items-center justify-between">
+          <span className="font-serif text-[30px]">Resumen</span>
+          <span className="rounded-full bg-sand px-2.5 py-[5px] text-xs font-medium text-sand-ink">Borrador</span>
+        </div>
+
+        <div className="flex items-center gap-3 rounded-[18px] bg-white p-3.5">
+          <span
+            className="flex h-11 w-11 flex-none items-center justify-center rounded-full font-serif text-base font-medium"
+            style={{ background: customerName.trim() ? avatarBg(customerName) : '#F4F0E6' }}
+          >
+            {customerName.trim() ? initials(customerName) : '?'}
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-[15px] font-medium">{customerName.trim() || 'Sin cliente todavía'}</div>
+            <div className="truncate text-[13px] text-muted-foreground">
+              {[[city, state].filter(Boolean).join(', '), customerPhone].filter(Boolean).join(' · ') || 'Completa los pasos 1 y 2'}
             </div>
-          )}
-          <div className="flex justify-between font-bold text-base pt-1 border-t mt-1">
-            <span>Total</span>
-            <span>{formatCurrency(total)}</span>
           </div>
         </div>
-      </div>
+
+        <div className="flex flex-col gap-3 rounded-[18px] bg-white px-4 py-3.5">
+          {lineItems.length === 0 && <p className="text-sm text-muted-foreground">Sin productos todavía.</p>}
+          {lineItems.map((item) => {
+            const thumb = thumbOf(item.productId, item.variantId);
+            return (
+              <div key={item._key} className="flex items-center gap-2.5">
+                {thumb ? (
+                  <img src={thumb} alt="" className="h-9 w-9 flex-none rounded-[10px] object-cover" />
+                ) : (
+                  <div className="h-9 w-9 flex-none rounded-[10px] bg-[repeating-linear-gradient(135deg,#DFE9DB_0_5px,#CFDDC9_5px_10px)]" />
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[13px] font-medium">{item.productName}</div>
+                  <div className="text-xs text-muted-foreground">
+                    {item.variantName ? `${item.variantName} · ` : ''}× {item.quantity}
+                  </div>
+                </div>
+                <span className="text-sm font-medium">{formatCurrency(item.price * item.quantity)}</span>
+              </div>
+            );
+          })}
+          <div className="flex flex-col gap-[7px] border-t border-[#F0ECE3] pt-3 text-sm text-stone-dark">
+            <div className="flex justify-between">
+              <span>
+                Subtotal · {units} {units === 1 ? 'producto' : 'productos'}
+              </span>
+              <span>{formatCurrency(subtotal)}</span>
+            </div>
+            <div className="flex justify-between">
+              <span>Envío</span>
+              <span>{formatCurrency(shippingCost)}</span>
+            </div>
+            <div className={cn('flex justify-between', effectiveDiscount > 0 ? 'text-forest' : 'text-[#A39A8E]')}>
+              <span>Descuento{discountMode === 'percent' && discount > 0 ? ` (${Math.min(discount, 100)}%)` : ''}</span>
+              <span>{effectiveDiscount > 0 ? `−${formatCurrency(effectiveDiscount)}` : '—'}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-end justify-between gap-3 rounded-[18px] bg-forest px-5 py-[18px] text-white">
+          <div>
+            <div className="text-[13px] text-sage">Total a cobrar</div>
+            <div className="mt-1 flex items-center gap-1.5 text-[13px] font-medium">
+              <span className="h-[7px] w-[7px] rounded-full bg-sage" /> {paymentLabel}
+            </div>
+          </div>
+          <span className="font-serif text-[40px] leading-none tracking-tight">{formatCurrency(total)}</span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          {checklist.map((c) => (
+            <span key={c.label} className={cn('flex items-center gap-2 text-[13px]', c.ok ? 'text-forest' : 'text-[#A39A8E]')}>
+              {c.ok ? <CheckCircle2 className="h-4 w-4" /> : <Circle className="h-4 w-4" />}
+              {c.label}
+            </span>
+          ))}
+        </div>
+
+        {error && <div className="rounded-xl border border-clay-line bg-clay-soft p-3 text-sm text-clay-ink">{error}</div>}
+
+        <button
+          type="button"
+          onClick={handleSubmit}
+          disabled={createManualOrder.isPending}
+          className="flex h-[52px] items-center justify-center gap-2 rounded-full bg-black text-base font-medium text-white hover:bg-forest disabled:opacity-50"
+        >
+          <Check className="h-4 w-4" />
+          {createManualOrder.isPending ? 'Creando…' : 'Crear orden'}
+        </button>
+        <button
+          type="button"
+          onClick={() => navigate(leadId ? '/checkout-leads' : '/orders')}
+          disabled={createManualOrder.isPending}
+          className="pill h-[46px] justify-center text-[15px]"
+        >
+          Cancelar
+        </button>
+      </aside>
     </div>
   );
 }

@@ -7,8 +7,8 @@ import { TopNav } from './TopNav';
  * Las demás se muestran dentro de un panel genérico mientras se migran.
  */
 const BARE_PATHS = ['/', '/orders', '/products', '/checkout-leads', '/accounting'];
-/** Subrutas que también arman sus propios paneles (editor de producto). */
-const BARE_PREFIXES = ['/products/'];
+/** Subrutas que también arman sus propios paneles (editores de producto y de orden). */
+const BARE_PREFIXES = ['/products/', '/orders/'];
 
 export function Layout() {
   const { pathname } = useLocation();
