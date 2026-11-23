@@ -62,3 +62,31 @@ export function useUpdateUserApproval() {
     },
   });
 }
+
+/** Cliente existente con los datos de su último envío, para precargar una orden manual. */
+export interface CustomerMatch {
+  id: string;
+  name: string;
+  /** null cuando el usuario se creó por WhatsApp sin correo real. */
+  email: string | null;
+  phone: string;
+  address: string;
+  city: string;
+  state: string;
+  ordersCount: number;
+  lastOrderAt: string | null;
+}
+
+/** Busca clientes por nombre, correo o teléfono. No consulta con menos de 2 caracteres. */
+export function useCustomerSearch(query: string) {
+  const q = query.trim();
+  return useQuery<CustomerMatch[]>({
+    queryKey: ['customer-search', q],
+    enabled: q.length >= 2,
+    staleTime: 30_000,
+    queryFn: async () => {
+      const { data } = await api.get('/users/customer-search', { params: { q } });
+      return data;
+    },
+  });
+}

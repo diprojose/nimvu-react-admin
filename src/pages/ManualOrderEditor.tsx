@@ -9,7 +9,8 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useCreateManualOrder, type ManualOrderItem } from '@/hooks/useOrders';
 import { useProducts } from '@/hooks/useProducts';
-import { Trash2, Plus, Search, ChevronRight, ShoppingBag } from 'lucide-react';
+import { Trash2, Plus, Search, ChevronRight, ShoppingBag, UserCheck, X } from 'lucide-react';
+import { useCustomerSearch, type CustomerMatch } from '@/hooks/useUsers';
 import { useCheckoutLead } from '@/hooks/useCheckoutLeads';
 import { leadDisplayName } from '@/lib/checkout-leads';
 import { canonicalizeLocation, citiesOf, departments } from '@/lib/colombia';
@@ -39,6 +40,19 @@ export default function ManualOrderEditor() {
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
+
+  // Buscador de clientes existentes. La consulta espera a que se deje de
+  // escribir para no disparar una petición por tecla.
+  const [customerQuery, setCustomerQuery] = useState('');
+  const [debouncedCustomerQuery, setDebouncedCustomerQuery] = useState('');
+  const [showCustomerResults, setShowCustomerResults] = useState(false);
+  const [selectedCustomer, setSelectedCustomer] = useState<CustomerMatch | null>(null);
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedCustomerQuery(customerQuery), 300);
+    return () => clearTimeout(t);
+  }, [customerQuery]);
+  const { data: customerMatches = [], isFetching: searchingCustomers } =
+    useCustomerSearch(debouncedCustomerQuery);
 
   // Dirección
   const [address, setAddress] = useState('');
@@ -123,6 +137,34 @@ export default function ManualOrderEditor() {
     setShippingCost(lead.shippingCost ?? 0);
   }, [lead]);
 
+  const selectCustomer = (c: CustomerMatch) => {
+    setSelectedCustomer(c);
+    setCustomerName(c.name);
+    setCustomerPhone(c.phone);
+    setCustomerEmail(c.email ?? '');
+    setAddress(c.address);
+
+    // Igual que con los carritos: la dirección guardada puede venir escrita a
+    // mano ("bogota"), así que se canoniza para que los selects la reconozcan.
+    const canonical = canonicalizeLocation(c.state, c.city);
+    setState(canonical.department ?? '');
+    setCity(canonical.city ?? '');
+    setUnmatchedLocation({
+      state: canonical.department ? undefined : c.state || undefined,
+      city: canonical.city ? undefined : c.city || undefined,
+    });
+
+    setCustomerQuery('');
+    setShowCustomerResults(false);
+  };
+
+  const handleEmailChange = (value: string) => {
+    setCustomerEmail(value);
+    // Otro correo es otra cuenta: la orden ya no se liga al cliente elegido,
+    // sino al que corresponda a ese correo.
+    if (selectedCustomer) setSelectedCustomer(null);
+  };
+
   const filteredProducts = products.filter((p) =>
     p.name.toLowerCase().includes(productSearch.toLowerCase())
   );
@@ -205,6 +247,7 @@ export default function ManualOrderEditor() {
 
     try {
       const order = await createManualOrder.mutateAsync({
+        userId: selectedCustomer?.id,
         customerName: customerName.trim(),
         customerPhone: customerPhone.trim(),
         customerEmail: customerEmail.trim() || undefined,
@@ -341,6 +384,76 @@ export default function ManualOrderEditor() {
           <h3 className="font-semibold text-sm uppercase tracking-wide text-gray-500 border-b pb-1">
             Cliente
           </h3>
+
+          {/* Al convertir un carrito el cliente ya viene dado, y cambiarlo
+              rompería el cruce por correo que marca el lead como convertido. */}
+          {!leadId && (
+            <div className="relative">
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+                <Input
+                  className="pl-9"
+                  placeholder="Buscar cliente existente por nombre, teléfono o correo..."
+                  value={customerQuery}
+                  onChange={(e) => { setCustomerQuery(e.target.value); setShowCustomerResults(true); }}
+                  onFocus={() => setShowCustomerResults(true)}
+                  onBlur={() => setShowCustomerResults(false)}
+                />
+              </div>
+
+              {showCustomerResults && customerQuery.trim().length >= 2 && (
+                <div className="absolute z-50 w-full mt-1 bg-white border rounded-md shadow-lg max-h-72 overflow-y-auto">
+                  {customerMatches.length === 0 ? (
+                    <p className="p-3 text-sm text-gray-500">
+                      {searchingCustomers || customerQuery !== debouncedCustomerQuery ? 'Buscando...' : 'Sin resultados'}
+                    </p>
+                  ) : (
+                    customerMatches.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        // mouseDown y no click: el blur del input cierra la
+                        // lista antes de que el click alcance a llegar.
+                        onMouseDown={(e) => { e.preventDefault(); selectCustomer(c); }}
+                        className="w-full text-left px-4 py-2 hover:bg-gray-50 text-sm border-t first:border-t-0"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-medium truncate">{c.name || 'Sin nombre'}</span>
+                          <span className="text-xs text-gray-400 shrink-0">
+                            {c.ordersCount} {c.ordersCount === 1 ? 'orden' : 'órdenes'}
+                          </span>
+                        </div>
+                        <div className="text-xs text-gray-500 truncate">
+                          {[c.phone, c.email, [c.city, c.state].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}
+                        </div>
+                      </button>
+                    ))
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {selectedCustomer && (
+            <div className="flex items-center justify-between gap-2 rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm">
+              <span className="flex items-center gap-2 text-emerald-800 min-w-0">
+                <UserCheck className="h-4 w-4 shrink-0" />
+                <span className="truncate">
+                  Cliente existente: <strong>{selectedCustomer.name || selectedCustomer.phone}</strong>
+                  {' '}({selectedCustomer.ordersCount} {selectedCustomer.ordersCount === 1 ? 'orden' : 'órdenes'})
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setSelectedCustomer(null)}
+                className="text-emerald-700 hover:text-emerald-900"
+                title="Desvincular (los datos escritos se conservan)"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
               <Label>Nombre <span className="text-red-500">*</span></Label>
@@ -353,7 +466,7 @@ export default function ManualOrderEditor() {
           </div>
           <div className="space-y-1">
             <Label>Email <span className="text-gray-400 text-xs">(opcional)</span></Label>
-            <Input value={customerEmail} onChange={(e) => setCustomerEmail(e.target.value)} placeholder="cliente@email.com" type="email" />
+            <Input value={customerEmail} onChange={(e) => handleEmailChange(e.target.value)} placeholder="cliente@email.com" type="email" />
           </div>
         </section>
 

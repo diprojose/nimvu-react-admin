@@ -10,6 +10,8 @@ export interface ManualOrderItem {
 }
 
 export interface CreateManualOrderPayload {
+  /** Cliente existente elegido en el buscador; la orden queda ligada a él. */
+  userId?: string;
   customerName: string;
   customerPhone: string;
   customerEmail?: string;
