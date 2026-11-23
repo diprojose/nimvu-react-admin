@@ -1,11 +1,8 @@
 import { useMemo, useState } from 'react';
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import * as DialogPrimitive from '@radix-ui/react-dialog';
+import { ArrowLeft, ChevronDown, Info, X } from 'lucide-react';
+import { citiesOf, departments } from '@/lib/colombia';
+import { orderCustomerName } from '@/lib/dashboard';
 import { useProducts } from '@/hooks/useProducts';
 import { useEditOrderDetails, type EditOrderDetailsPayload } from '@/hooks/useOrders';
 
@@ -23,7 +20,9 @@ const ADDRESS_FIELDS = [
 type AddressKey = (typeof ADDRESS_FIELDS)[number]['key'];
 
 const inputClass =
-  'mt-1 w-full px-3 py-2 text-sm border border-gray-200 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-black focus:border-transparent';
+  'h-11 w-full rounded-xl border border-line bg-white px-3.5 text-sm outline-none placeholder:text-[#A39A8E] focus:border-forest focus:shadow-[0_0_0_3px_#DFE9DB]';
+
+const labelClass = 'mb-1.5 block text-[13px] font-medium text-stone-dark';
 
 function readAddress(raw: unknown): Record<string, string> {
   let value = raw;
@@ -117,99 +116,185 @@ export function EditOrderDialog({ order, onClose, onSaved }: EditOrderDialogProp
 
   const labelPrinted = !!order?.labelPrintedAt;
 
+  const field = (key: AddressKey, label: React.ReactNode, opts: { placeholder?: string; list?: string; multiline?: boolean } = {}) => (
+    <label className="block">
+      <span className={labelClass}>{label}</span>
+      {opts.multiline ? (
+        <textarea
+          value={address[key]}
+          onChange={(e) => setAddress((prev) => ({ ...prev, [key]: e.target.value }))}
+          placeholder={opts.placeholder}
+          rows={2}
+          className={`${inputClass} h-[72px] resize-none py-3`}
+        />
+      ) : (
+        <input
+          type="text"
+          value={address[key]}
+          list={opts.list}
+          onChange={(e) => setAddress((prev) => ({ ...prev, [key]: e.target.value }))}
+          placeholder={opts.placeholder}
+          className={inputClass}
+        />
+      )}
+    </label>
+  );
+
   return (
-    <Dialog open={!!order} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="max-w-[640px] max-h-[90vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Editar orden</DialogTitle>
-        </DialogHeader>
-
-        {order && (
-          <div className="space-y-6 mt-2">
-            <section className="space-y-3">
-              <h3 className="font-semibold border-b pb-2">Productos</h3>
-              {items.map((item) => {
-                const variants = variantsOf(item.productId);
-                const line = lines[item.id];
-                const setLine = (patch: Partial<typeof line>) =>
-                  setLines((prev) => ({ ...prev, [item.id]: { ...prev[item.id], ...patch } }));
-                return (
-                  <div key={item.id} className="rounded-md border p-3 space-y-2">
-                    <p className="text-sm font-medium">
-                      {item.product?.name ?? 'Producto'}{' '}
-                      <span className="text-gray-500 font-normal">× {item.quantity}</span>
-                    </p>
-                    {variants.length > 0 && (
-                      <label className="block text-sm text-gray-700">
-                        Variante
-                        <select
-                          value={line.variantId}
-                          onChange={(e) => setLine({ variantId: e.target.value })}
-                          className={inputClass}
-                        >
-                          {/* Una línea sin variante solo puede pasar a tener una. */}
-                          {!item.variantId && <option value="">Producto base (sin variante)</option>}
-                          {variants.map((v) => (
-                            <option key={v.id} value={v.id}>
-                              {v.name} — stock {v.stock}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    )}
-                    <label className="block text-sm text-gray-700">
-                      Color o nota
-                      <input
-                        type="text"
-                        value={line.note}
-                        maxLength={200}
-                        onChange={(e) => setLine({ note: e.target.value })}
-                        placeholder="Ej. Lo quiere en azul"
-                        className={inputClass}
-                      />
-                    </label>
-                  </div>
-                );
-              })}
-            </section>
-
-            <section className="space-y-3">
-              <h3 className="font-semibold border-b pb-2">Dirección de envío</h3>
-              <div className="grid grid-cols-2 gap-3">
-                {ADDRESS_FIELDS.map(({ key, label, span }) => (
-                  <label key={key} className={`block text-sm text-gray-700 ${span === 2 ? 'col-span-2' : ''}`}>
-                    {label}
-                    <input
-                      type="text"
-                      value={address[key]}
-                      onChange={(e) => setAddress((prev) => ({ ...prev, [key]: e.target.value }))}
-                      className={inputClass}
-                    />
-                  </label>
-                ))}
-              </div>
-              <p className="text-xs text-gray-500">
-                El costo de envío no se recalcula. No se envía ningún correo al cliente.
-                {labelPrinted && ' Si cambias la dirección, la etiqueta vuelve a quedar pendiente de imprimir.'}
-              </p>
-            </section>
-
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={onClose} disabled={edit.isPending}>
-                Cancelar
-              </Button>
-              <Button
-                onClick={handleSave}
-                disabled={edit.isPending}
-                className="bg-black text-white hover:bg-gray-800"
-              >
-                {edit.isPending ? 'Guardando...' : 'Guardar cambios'}
-              </Button>
+    <DialogPrimitive.Root open={!!order} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-ink/25 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
+        <DialogPrimitive.Content className="fixed inset-y-2 right-2 z-50 flex w-[calc(100%-1rem)] max-w-[660px] flex-col overflow-hidden rounded-[28px] border border-white bg-card shadow-[-30px_0_80px_-20px_rgba(31,30,26,0.45)] duration-300 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right sm:inset-y-4 sm:right-4">
+          <div className="flex items-center gap-3.5 border-b border-[#E8E3D8] px-5 pb-[18px] pt-5 sm:px-6">
+            <DialogPrimitive.Close
+              aria-label="Volver"
+              className="flex h-9 w-9 flex-none items-center justify-center rounded-full border border-line bg-white hover:bg-cream"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </DialogPrimitive.Close>
+            <div className="min-w-0 flex-1">
+              <DialogPrimitive.Title className="font-serif text-[30px] font-normal leading-[1.1] tracking-tight">
+                Editar orden
+              </DialogPrimitive.Title>
+              <DialogPrimitive.Description className="truncate text-sm text-muted-foreground">
+                {order ? `${orderCustomerName(order)} · #${String(order.id).slice(0, 8).toUpperCase()}` : ''}
+              </DialogPrimitive.Description>
             </div>
+            <DialogPrimitive.Close
+              aria-label="Cerrar"
+              className="flex h-[34px] w-[34px] flex-none items-center justify-center rounded-full bg-black text-white hover:bg-forest"
+            >
+              <X className="h-4 w-4" />
+            </DialogPrimitive.Close>
           </div>
-        )}
-      </DialogContent>
-    </Dialog>
+
+          {order && (
+            <div className="flex flex-1 flex-col gap-[22px] overflow-y-auto px-5 py-5 sm:px-6">
+              <section className="flex flex-col gap-2.5">
+                <div className="flex flex-wrap items-baseline gap-2.5">
+                  <span className="flex-1 font-serif text-[22px]">Productos</span>
+                  <span className="text-[13px] text-muted-foreground">Variante y color de cada artículo</span>
+                </div>
+                {items.map((item, idx) => {
+                  const variants = variantsOf(item.productId);
+                  const line = lines[item.id];
+                  const setLine = (patch: Partial<typeof line>) =>
+                    setLines((prev) => ({ ...prev, [item.id]: { ...prev[item.id], ...patch } }));
+                  const img = item.variant?.images?.[0] || item.product?.images?.[0];
+                  return (
+                    <div key={item.id} className="flex flex-col gap-3 rounded-[18px] bg-white p-3.5">
+                      <div className="flex items-center gap-3">
+                        {img ? (
+                          <img src={img} alt="" className="h-11 w-11 flex-none rounded-xl object-cover" />
+                        ) : (
+                          <div
+                            className="h-11 w-11 flex-none rounded-xl"
+                            style={{
+                              background:
+                                idx % 2
+                                  ? 'repeating-linear-gradient(135deg,#EFE4DB 0 6px,#E6D6CA 6px 12px)'
+                                  : 'repeating-linear-gradient(135deg,#DFE9DB 0 6px,#CFDDC9 6px 12px)',
+                            }}
+                          />
+                        )}
+                        <span className="flex-1 text-[15px] font-medium">{item.product?.name ?? 'Producto'}</span>
+                        <span className="rounded-full bg-cream px-2.5 py-1 text-[13px] font-medium">× {item.quantity}</span>
+                      </div>
+                      <div className={`grid gap-2.5 ${variants.length > 0 ? 'sm:grid-cols-2' : ''}`}>
+                        {variants.length > 0 && (
+                          <label className="block">
+                            <span className={labelClass}>Variante</span>
+                            <span className="relative block">
+                              <select
+                                value={line.variantId}
+                                onChange={(e) => setLine({ variantId: e.target.value })}
+                                className={`${inputClass} appearance-none pr-9`}
+                              >
+                                {/* Una línea sin variante solo puede pasar a tener una. */}
+                                {!item.variantId && <option value="">Producto base (sin variante)</option>}
+                                {variants.map((v) => (
+                                  <option key={v.id} value={v.id}>
+                                    {v.name} — stock {v.stock}
+                                  </option>
+                                ))}
+                              </select>
+                              <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                            </span>
+                          </label>
+                        )}
+                        <label className="block">
+                          <span className={labelClass}>Color o nota</span>
+                          <input
+                            type="text"
+                            value={line.note}
+                            maxLength={200}
+                            onChange={(e) => setLine({ note: e.target.value })}
+                            placeholder="Ej. Lo quiere en azul"
+                            className={inputClass}
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  );
+                })}
+              </section>
+
+              <section className="flex flex-col gap-3">
+                <span className="font-serif text-[22px]">Dirección de envío</span>
+                <div className="grid gap-2.5 sm:grid-cols-3">
+                  {field('first_name', 'Nombre')}
+                  {field('last_name', 'Apellido', { placeholder: 'Apellido' })}
+                  {field('phone', 'Teléfono')}
+                </div>
+                {/* Sugerencias del listado oficial; se puede escribir otro valor. */}
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  {field('province', 'Departamento', { list: 'edit-order-departments' })}
+                  {field('city', 'Ciudad', { list: 'edit-order-cities' })}
+                </div>
+                <datalist id="edit-order-departments">
+                  {departments.map((d) => (
+                    <option key={d} value={d} />
+                  ))}
+                </datalist>
+                <datalist id="edit-order-cities">
+                  {citiesOf(address.province).map((c) => (
+                    <option key={c} value={c} />
+                  ))}
+                </datalist>
+                {field('address_1', 'Dirección')}
+                {field(
+                  'address_2',
+                  <>
+                    Complemento <span className="font-normal text-[#8A7F72]">(apto, barrio…)</span>
+                  </>,
+                  { placeholder: 'Opcional' },
+                )}
+                {field('notes', 'Notas de entrega', { placeholder: 'Ej. Dejar en portería', multiline: true })}
+              </section>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-3 border-t border-[#E8E3D8] bg-[#F2EFE8] px-5 py-4 sm:px-6">
+            <Info className="h-4 w-4 flex-none text-[#5C5148]" />
+            <span className="min-w-[200px] flex-1 text-[13px] leading-[1.4] text-[#5C5148]">
+              El costo de envío no se recalcula. No se envía ningún correo al cliente.
+              {labelPrinted && ' Si cambias la dirección, la etiqueta vuelve a quedar pendiente de imprimir.'}
+            </span>
+            <button type="button" onClick={onClose} disabled={edit.isPending} className="pill px-[18px] py-3">
+              Cancelar
+            </button>
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={edit.isPending}
+              className="rounded-full bg-black px-5 py-3 text-sm font-medium text-white hover:bg-forest disabled:opacity-50"
+            >
+              {edit.isPending ? 'Guardando…' : 'Guardar cambios'}
+            </button>
+          </div>
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   );
 }
 

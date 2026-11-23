@@ -88,25 +88,30 @@ export function PostSaleSection({ order }: PostSaleSectionProps) {
   };
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between border-b pb-2">
-        <h3 className="font-semibold text-lg flex items-center gap-2">
+    <div className="space-y-3 rounded-[18px] bg-white px-[18px] py-4">
+      <div className="flex items-center gap-3.5">
+        <div className="flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-cream">
           <Wrench className="h-4 w-4" />
-          Postventa {cases.length > 0 && `(${cases.length})`}
-        </h3>
+        </div>
+        <div className="min-w-0 flex-1">
+          <h3 className="font-serif text-xl font-normal">
+            Postventa {cases.length > 0 && `(${cases.length})`}
+          </h3>
+          {cases.length === 0 && (
+            <p className="text-[13px] text-muted-foreground">
+              Sin casos. Úsalo para roturas, cambios de color o faltantes.
+            </p>
+          )}
+        </div>
         <Button size="sm" variant="outline" onClick={() => setEditing('new')}>
-          <Plus className="mr-2 h-4 w-4" /> Registrar caso
+          <Plus className="h-4 w-4" /> Registrar caso
         </Button>
       </div>
 
-      {cases.length === 0 ? (
-        <p className="text-sm text-gray-500 py-3">
-          Sin casos registrados. Usa esto para roturas, cambios de color o faltantes.
-        </p>
-      ) : (
+      {cases.length > 0 && (
         <div className="space-y-3">
           {cases.map((postSaleCase) => (
-            <div key={postSaleCase.id} className="rounded-md border p-3 space-y-2">
+            <div key={postSaleCase.id} className="space-y-2 rounded-xl border border-line p-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <span

@@ -6,7 +6,7 @@ import { TopNav } from './TopNav';
  * Páginas que ya siguen el diseño nuevo y arman sus propios paneles.
  * Las demás se muestran dentro de un panel genérico mientras se migran.
  */
-const BARE_PATHS = ['/'];
+const BARE_PATHS = ['/', '/orders'];
 
 export function Layout() {
   const { pathname } = useLocation();
