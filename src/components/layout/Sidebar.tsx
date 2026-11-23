@@ -1,73 +1,82 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Package, ShoppingCart, Users, LogOut, Tags, Layers, TicketPercent, Truck, Wallet, Globe, Image as ImageIcon, ShoppingBag, Calculator, Star } from 'lucide-react';
+import { LogOut, SlidersHorizontal } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/useAuth';
-import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { railItems, settingsItems } from './nav-items';
 
-const navItems = [
-  { href: '/', label: 'Dashboard', icon: LayoutDashboard },
-  { href: '/products', label: 'Productos', icon: Package },
-  { href: '/universes', label: 'Universos', icon: Globe },
-  { href: '/banners', label: 'Banners', icon: ImageIcon },
-  { href: '/categories', label: 'Categorías', icon: Tags },
-  { href: '/collections', label: 'Colecciones', icon: Layers },
-  { href: '/discounts', label: 'Descuentos', icon: TicketPercent },
-  { href: '/shipping', label: 'Tarifas de Envío', icon: Truck },
-  { href: '/orders', label: 'Ordenes', icon: ShoppingCart },
-  { href: '/checkout-leads', label: 'Carritos Abandonados', icon: ShoppingBag },
-  { href: '/reviews', label: 'Reseñas', icon: Star },
-  { href: '/users', label: 'Usuarios', icon: Users },
-  { href: '/price-calculator', label: 'Calculadora de Precios', icon: Calculator },
-  { href: '/accounting', label: 'Contabilidad', icon: Wallet },
-];
+const iconBtn =
+  'flex h-[42px] w-[42px] items-center justify-center rounded-full bg-white shadow-[0_2px_6px_rgba(48,39,32,0.08)] transition-colors hover:bg-sage-soft hover:text-forest';
 
 export function Sidebar() {
   const location = useLocation();
   const navigate = useNavigate();
   const logout = useAuth((state) => state.logout);
 
-  const handleLogout = () => {
-    logout();
-    navigate('/login');
-  };
+  const isActive = (href: string) => location.pathname === href || location.pathname.startsWith(`${href}/`);
+  const settingsActive = settingsItems.some((i) => isActive(i.href));
 
   return (
-    <div className="flex h-full w-64 flex-col border-r bg-card">
-      <div className="flex h-14 items-center border-b px-4">
-        <span className="font-semibold text-lg">Nimvu Admin</span>
-      </div>
-      <nav className="flex-1 space-y-1 p-2">
-        {navItems.map((item) => {
-          const Icon = item.icon;
-          const isActive = location.pathname === item.href;
-
-          return (
-            <Link
-              key={item.href}
-              to={item.href}
-              className={cn(
-                "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors hover:text-primary",
-                isActive
-                  ? "bg-secondary text-primary"
-                  : "text-muted-foreground hover:bg-secondary/50"
-              )}
-            >
-              <Icon className="h-4 w-4" />
-              {item.label}
-            </Link>
-          );
-        })}
-      </nav>
-      <div className="p-4 border-t">
-        <Button
-          variant="ghost"
-          className="w-full justify-start text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-          onClick={handleLogout}
+    <aside className="panel sticky top-4 hidden h-[calc(100vh-2rem)] flex-col items-center gap-3 py-4 md:flex">
+      <Link to="/" title="Dashboard" className="mb-1">
+        <img src="/isologo.png" alt="Nimvu" className="h-9 w-9" />
+      </Link>
+      <div className="flex-1" />
+      {railItems.map((item) => {
+        const Icon = item.icon;
+        const active = isActive(item.href);
+        return (
+          <Link
+            key={item.href}
+            to={item.href}
+            title={item.label}
+            aria-label={item.label}
+            className={cn(iconBtn, active && 'bg-sage-soft text-forest shadow-[0_2px_6px_rgba(31,53,43,0.15)]')}
+          >
+            <Icon className="h-[18px] w-[18px]" strokeWidth={1.8} />
+          </Link>
+        );
+      })}
+      <div className="flex-1" />
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          title="Más ajustes"
+          aria-label="Más ajustes"
+          className={cn(iconBtn, settingsActive && 'bg-sage-soft text-forest')}
         >
-          <LogOut className="mr-2 h-4 w-4" />
-          Cerrar Sesión
-        </Button>
-      </div>
-    </div>
+          <SlidersHorizontal className="h-[18px] w-[18px]" strokeWidth={1.8} />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent side="right" align="end" className="w-56">
+          <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">Ajustes de la tienda</DropdownMenuLabel>
+          {settingsItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <DropdownMenuItem key={item.href} onSelect={() => navigate(item.href)} className="gap-2">
+                <Icon className="h-4 w-4" />
+                {item.label}
+              </DropdownMenuItem>
+            );
+          })}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onSelect={() => {
+              logout();
+              navigate('/login');
+            }}
+            className="gap-2 text-destructive focus:text-destructive"
+          >
+            <LogOut className="h-4 w-4" />
+            Cerrar sesión
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </aside>
   );
 }

@@ -2,60 +2,38 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Paleta Nimvu Admin (diseño "Dirección 1b · Tablero"):
+ * marco arena, paneles papel, tinta casi negra, terracota de marca y verdes bosque/salvia.
+ * Los tokens de shadcn se mapean a esta paleta para que todas las páginas la hereden.
+ */
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
-    --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
+    --background: 44 20% 89%;          /* #E9E6DE marco */
+    --foreground: 30 11% 7%;           /* #141210 tinta */
+    --card: 43 30% 95%;                /* #F7F5F0 panel */
+    --card-foreground: 30 11% 7%;
     --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
-    --primary: 222.2 47.4% 11.2%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 222.2 84% 4.9%;
-    --radius: 0.5rem;
-    --chart-1: 12 76% 61%;
-    --chart-2: 173 58% 39%;
-    --chart-3: 197 37% 24%;
-    --chart-4: 43 74% 66%;
-    --chart-5: 27 87% 67%;
-  }
-
-  .dark {
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
-    --card: 222.2 84% 4.9%;
-    --card-foreground: 210 40% 98%;
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
-    --primary: 210 40% 98%;
-    --primary-foreground: 222.2 47.4% 11.2%;
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --ring: 212.7 26.8% 83.9%;
-    --chart-1: 220 70% 50%;
-    --chart-2: 160 60% 45%;
-    --chart-3: 30 80% 55%;
-    --chart-4: 280 65% 60%;
-    --chart-5: 340 75% 55%;
+    --popover-foreground: 30 11% 7%;
+    --primary: 0 0% 0%;                /* botón principal negro */
+    --primary-foreground: 0 0% 100%;
+    --secondary: 43 39% 93%;           /* #F4F0E6 */
+    --secondary-foreground: 30 11% 7%;
+    --muted: 43 39% 93%;
+    --muted-foreground: 31 13% 37%;    /* #6B5F52 */
+    --accent: 103 24% 89%;             /* #DFE9DB salvia claro */
+    --accent-foreground: 153 26% 16%;  /* #1F352B bosque */
+    --destructive: 7 62% 43%;          /* #B23A2A */
+    --destructive-foreground: 0 0% 100%;
+    --border: 42 23% 85%;              /* #E2DDD1 */
+    --input: 42 23% 85%;
+    --ring: 17 55% 46%;                /* #B55934 terracota */
+    --radius: 1rem;
+    --chart-1: 17 55% 46%;
+    --chart-2: 153 26% 16%;
+    --chart-3: 107 22% 75%;
+    --chart-4: 44 43% 88%;
+    --chart-5: 108 21% 61%;
   }
 }
 
@@ -64,6 +42,20 @@
     @apply border-border;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background font-sans text-foreground antialiased;
+  }
+}
+
+@layer components {
+  /* Panel suave del shell: fondo papel, borde blanco y sombra mínima. */
+  .panel {
+    @apply rounded-3xl border border-white bg-card shadow-[0_1px_3px_rgba(48,39,32,0.06)];
+  }
+  /* Píldora de filtro/segmento. */
+  .pill {
+    @apply inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-line bg-white px-4 py-2 text-sm font-medium transition-colors hover:bg-paper;
+  }
+  .pill-active {
+    @apply border-ink bg-ink text-white hover:bg-ink;
   }
 }

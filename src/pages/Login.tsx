@@ -55,10 +55,11 @@ export default function Login() {
   }
 
   return (
-    <div className="flex items-center justify-center min-h-screen bg-gray-100">
-      <Card className="w-[350px]">
+    <div className="flex min-h-screen flex-col items-center justify-center gap-6 bg-frame p-4">
+      <img src="/isologo.png" alt="Nimvu" className="h-12 w-12" />
+      <Card className="w-full max-w-[380px]">
         <CardHeader>
-          <CardTitle className="text-2xl text-center">Iniciar Sesión</CardTitle>
+          <CardTitle className="text-center text-3xl">Iniciar Sesión</CardTitle>
         </CardHeader>
         <CardContent>
           <Form {...form}>
@@ -89,7 +90,7 @@ export default function Login() {
                   </FormItem>
                 )}
               />
-              {error && <div className="text-red-500 text-sm">{error}</div>}
+              {error && <div className="text-sm text-destructive">{error}</div>}
               <Button type="submit" className="w-full">Ingresar</Button>
             </form>
           </Form>

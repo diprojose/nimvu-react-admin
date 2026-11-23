@@ -110,6 +110,14 @@ export const PAYMENT_LABELS: Record<string, string> = {
   MERCADO_LIBRE: 'Mercado Libre',
 };
 
+/** Nombre del cliente: el de la cuenta y, si no hay, el de quien recibe. */
+export function orderCustomerName(order: Order): string {
+  if (order.user?.name?.trim()) return order.user.name.trim();
+  const addr = parseAddress(order);
+  const fromAddress = [addr?.first_name, addr?.last_name].filter(Boolean).join(' ').trim();
+  return fromAddress || addr?.name?.trim() || 'Cliente';
+}
+
 /** Safely parse an order's shippingAddress (stored as JSON or string). */
 export function parseAddress(order: Order): ShippingAddress | null {
   const addr = order.shippingAddress;

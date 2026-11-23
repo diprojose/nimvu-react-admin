@@ -1,13 +1,34 @@
-import { Outlet } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
+import { TopNav } from './TopNav';
+
+/**
+ * Páginas que ya siguen el diseño nuevo y arman sus propios paneles.
+ * Las demás se muestran dentro de un panel genérico mientras se migran.
+ */
+const BARE_PATHS = ['/'];
 
 export function Layout() {
+  const { pathname } = useLocation();
+  const bare = BARE_PATHS.includes(pathname);
+
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
-      <Sidebar />
-      <main className="flex-1 overflow-y-auto p-8">
-        <Outlet />
-      </main>
+    <div className="min-h-screen bg-frame p-2 sm:p-4">
+      <div className="grid gap-4 md:grid-cols-[64px_minmax(0,1fr)]">
+        <Sidebar />
+        <div className="flex min-w-0 flex-col gap-4">
+          <TopNav />
+          <main className="min-w-0">
+            {bare ? (
+              <Outlet />
+            ) : (
+              <div className="panel p-4 sm:p-6">
+                <Outlet />
+              </div>
+            )}
+          </main>
+        </div>
+      </div>
     </div>
   );
 }

@@ -4,12 +4,27 @@ module.exports = {
   content: ["./index.html", "./src/**/*.{ts,tsx,js,jsx}"],
   theme: {
     extend: {
+      fontFamily: {
+        sans: ['Geist', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        serif: ['"Source Serif 4"', 'ui-serif', 'Georgia', 'serif'],
+      },
       borderRadius: {
         lg: 'var(--radius)',
         md: 'calc(var(--radius) - 2px)',
         sm: 'calc(var(--radius) - 4px)'
       },
       colors: {
+        // Paleta de marca Nimvu (diseño de Claude Design "Nimvu Admin").
+        ink: '#141210',
+        stone: { DEFAULT: '#6B5F52', dark: '#4A4038' },
+        frame: '#E9E6DE',
+        paper: '#F7F5F0',
+        cream: '#F4F0E6',
+        line: '#E2DDD1',
+        clay: { DEFAULT: '#B55934', soft: '#F1DDD2', line: '#E6C3B1', ink: '#7A3519' },
+        forest: { DEFAULT: '#1F352B', ink: '#13241C' },
+        sage: { DEFAULT: '#B6CCB0', soft: '#DFE9DB', line: '#C7D8C1', mid: '#8FB087' },
+        sand: { DEFAULT: '#EEE7D4', line: '#E0D5BA', ink: '#302720', dot: '#B09A6A' },
         background: 'hsl(var(--background))',
         foreground: 'hsl(var(--foreground))',
         card: {
