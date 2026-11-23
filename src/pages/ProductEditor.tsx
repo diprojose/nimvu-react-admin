@@ -1,6 +1,6 @@
 import { useNavigate, useParams, useSearchParams, Link } from 'react-router-dom';
 import { useMemo } from 'react';
-import { ChevronRight, ArrowLeft } from 'lucide-react';
+import { ChevronRight, ArrowLeft, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ProductForm, type ProductFormValues } from '@/components/products/ProductForm';
 import { useProducts, useCreateProduct, useUpdateProduct } from '@/hooks/useProducts';
@@ -94,34 +94,41 @@ export default function ProductEditor() {
 
   return (
     <div className="pb-10">
-      {/* Sticky action bar */}
-      <div className="sticky top-0 z-20 -mx-4 mb-6 border-b bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 sm:-mx-6 sm:px-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex items-center gap-1 text-sm text-muted-foreground">
-              <Link to="/products" className="hover:text-foreground">
-                Productos
-              </Link>
-              <ChevronRight className="h-3.5 w-3.5" />
-              <span className="truncate text-foreground">{title}</span>
-            </div>
-            <h1 className="truncate text-xl font-bold tracking-tight sm:text-2xl">
-              {editingProduct?.name || title}
-            </h1>
+      {/* Barra de acciones: queda fija arriba mientras se edita. */}
+      <div className="panel sticky top-2 z-20 mb-4 flex flex-wrap items-end gap-3 px-5 py-4 sm:top-4 sm:px-6 sm:py-5">
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Link to="/products" className="hover:text-ink">
+              Productos
+            </Link>
+            <ChevronRight className="h-3.5 w-3.5" />
+            <span className="truncate text-ink">{title}</span>
           </div>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" onClick={() => navigate('/products')} disabled={saving}>
-              Cancelar
-            </Button>
-            <Button type="submit" form={FORM_ID} disabled={saving}>
-              {saving ? 'Guardando...' : isEdit ? 'Guardar cambios' : 'Crear producto'}
-            </Button>
-          </div>
+          <h1 className="truncate font-serif text-3xl font-normal leading-[1.05] tracking-tight sm:text-[46px]">
+            {editingProduct?.name || title}
+          </h1>
         </div>
+        <button
+          type="button"
+          onClick={() => navigate('/products')}
+          disabled={saving}
+          className="pill h-[46px] px-5 text-[15px] disabled:opacity-50"
+        >
+          Cancelar
+        </button>
+        <button
+          type="submit"
+          form={FORM_ID}
+          disabled={saving}
+          className="flex h-[46px] items-center gap-2 rounded-full bg-black px-[22px] text-[15px] font-medium text-white hover:bg-forest disabled:opacity-50"
+        >
+          {!isEdit && <Plus className="h-4 w-4" />}
+          {saving ? 'Guardando…' : isEdit ? 'Guardar cambios' : 'Crear producto'}
+        </button>
       </div>
 
       {duplicateSource && (
-        <div className="mb-4 rounded-md border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
+        <div className="mb-4 rounded-2xl border border-sage-line bg-sage-soft px-4 py-3 text-sm text-forest">
           Estás duplicando <strong>{products?.find((p) => p.id === duplicateFromId)?.name}</strong>.
           Ajusta el nombre y los SKU de las variantes antes de guardar. No se crea nada hasta que
           presiones "Crear producto".

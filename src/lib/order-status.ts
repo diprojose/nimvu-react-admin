@@ -48,3 +48,17 @@ export function initials(name: string): string {
   if (parts.length === 0) return '?';
   return ((parts[0][0] || '') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
 }
+
+/**
+ * Color de cada universo, estable entre pantallas: se asigna por el orden del
+ * universo en la tienda, no por sus ventas.
+ */
+const UNIVERSE_COLORS = ['#8FB087', '#B55934', '#302720', '#B09A6A'];
+
+export function universeColors<T extends { id: string; order: number }>(universes: T[]): Map<string, string> {
+  const m = new Map<string, string>();
+  [...universes]
+    .sort((a, b) => a.order - b.order)
+    .forEach((u, i) => m.set(u.id, UNIVERSE_COLORS[i % UNIVERSE_COLORS.length]));
+  return m;
+}

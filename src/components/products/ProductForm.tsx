@@ -4,7 +4,6 @@ import * as z from 'zod';
 import ReactQuill from 'react-quill-new';
 import 'react-quill-new/dist/quill.snow.css';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import {
   Form,
   FormControl,
@@ -28,6 +27,28 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ImageUpload } from '@/components/ui/image-upload';
 import { useCategories } from '@/hooks/useCategories';
 import { useUniverses } from '@/hooks/useUniverses';
+import { universeColors } from '@/lib/order-status';
+
+/** Tarjeta blanca dentro del panel del editor. */
+const SECTION = 'rounded-[20px] border-0 bg-white shadow-none';
+
+function SwitchControl({ checked, onCheckedChange }: { checked: boolean; onCheckedChange: (v: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onCheckedChange(!checked)}
+      className={`relative mt-0.5 h-6 w-10 flex-none rounded-full transition-colors ${checked ? 'bg-forest' : 'bg-[#CFC8B8]'}`}
+    >
+      <span
+        className={`absolute top-[3px] h-[18px] w-[18px] rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.2)] transition-[left] ${
+          checked ? 'left-[19px]' : 'left-[3px]'
+        }`}
+      />
+    </button>
+  );
+}
 
 const variantSchema = z.object({
   id: z.string().optional(),
@@ -112,6 +133,7 @@ export function ProductForm({ initialData, onSubmit, isLoading, formId = 'produc
   const { data: universes } = useUniverses();
 
   const watchedUniverseId = form.watch('universeId');
+  const uniColors = universeColors(universes ?? []);
 
   useEffect(() => {
     if (initialData) return;
@@ -209,12 +231,12 @@ export function ProductForm({ initialData, onSubmit, isLoading, formId = 'produc
   return (
     <Form {...form}>
       <form id={formId} onSubmit={form.handleSubmit(onSubmit)}>
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_460px]">
           {/* Main column */}
-          <div className="space-y-6 lg:col-span-2">
-            <Card>
+          <div className="panel space-y-3 p-3 sm:p-4">
+            <Card className={SECTION}>
               <CardHeader>
-                <CardTitle className="text-base">Información general</CardTitle>
+                <CardTitle className="text-[22px]">Información general</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 <FormField
@@ -246,9 +268,9 @@ export function ProductForm({ initialData, onSubmit, isLoading, formId = 'produc
               </CardContent>
             </Card>
 
-            <Card>
+            <Card className={SECTION}>
               <CardHeader>
-                <CardTitle className="text-base">Descripción larga</CardTitle>
+                <CardTitle className="text-[22px]">Descripción larga</CardTitle>
               </CardHeader>
               <CardContent>
                 <FormField
@@ -266,9 +288,9 @@ export function ProductForm({ initialData, onSubmit, isLoading, formId = 'produc
               </CardContent>
             </Card>
 
-            <Card>
+            <Card className={SECTION}>
               <CardHeader>
-                <CardTitle className="text-base">Imágenes del producto</CardTitle>
+                <CardTitle className="text-[22px]">Imágenes del producto</CardTitle>
               </CardHeader>
               <CardContent>
                 <FormField
@@ -286,10 +308,15 @@ export function ProductForm({ initialData, onSubmit, isLoading, formId = 'produc
               </CardContent>
             </Card>
 
-            <Card>
+            <Card className={SECTION}>
               <CardHeader className="flex flex-row items-center justify-between space-y-0">
-                <CardTitle className="text-base">Variantes</CardTitle>
-                <Button type="button" variant="outline" size="sm" onClick={addVariant}>
+                <CardTitle className="flex items-center gap-2.5 text-[22px]">
+                  Variantes
+                  {fields.length > 0 && (
+                    <span className="rounded-full bg-cream px-2.5 py-1 font-sans text-xs font-medium">{fields.length}</span>
+                  )}
+                </CardTitle>
+                <Button type="button" size="sm" onClick={addVariant}>
                   <Plus className="mr-2 h-4 w-4" /> Agregar variante
                 </Button>
               </CardHeader>
@@ -300,14 +327,14 @@ export function ProductForm({ initialData, onSubmit, isLoading, formId = 'produc
                     Este producto no tiene variantes. Se venderá con el precio y stock global.
                   </div>
                 ) : (
-                  <div className="divide-y rounded-md border">
+                  <div className="flex flex-col gap-1.5">
                     {fields.map((field, index) => {
                       const isOpen = expanded.has(field.id);
                       const v = watchedVariants[index];
                       return (
                         <div key={field.id}>
                           <div
-                            className="flex cursor-pointer items-center gap-3 px-3 py-2.5 hover:bg-muted/50"
+                            className={`flex cursor-pointer items-center gap-3 rounded-[14px] px-3 py-2 hover:bg-cream ${isOpen ? 'rounded-b-none bg-[#F3F7F1]' : 'bg-paper'}`}
                             onClick={() => toggle(field.id)}
                           >
                             {isOpen ? (
@@ -315,13 +342,23 @@ export function ProductForm({ initialData, onSubmit, isLoading, formId = 'produc
                             ) : (
                               <ChevronRight className="h-4 w-4 flex-shrink-0 text-muted-foreground" />
                             )}
+                            {v?.images?.[0] ? (
+                              <img src={v.images[0]} alt="" className="h-9 w-9 flex-none rounded-[10px] object-cover" />
+                            ) : (
+                              <span className="h-9 w-9 flex-none rounded-[10px] bg-[repeating-linear-gradient(135deg,#DFE9DB_0_8px,#CFDDC9_8px_16px)]" />
+                            )}
                             <span className="flex-1 truncate text-sm font-medium">
                               {v?.name || <span className="text-muted-foreground">Nueva variante</span>}
                             </span>
-                            <span className="hidden text-xs text-muted-foreground sm:inline">
+                            <span className="hidden font-mono text-[13px] text-stone-dark sm:inline">
                               {v?.sku || 'sin SKU'}
                             </span>
-                            <span className="text-xs tabular-nums text-muted-foreground">
+                            <span
+                              className={`flex items-center gap-1.5 text-[13px] font-medium tabular-nums ${
+                                (Number(v?.stock) || 0) <= 5 ? 'text-clay' : 'text-ink'
+                              }`}
+                            >
+                              <span className={`h-[7px] w-[7px] rounded-full ${(Number(v?.stock) || 0) <= 5 ? 'bg-clay' : 'bg-sage-mid'}`} />
                               {Number(v?.stock) || 0} uds
                             </span>
                             <span className="w-20 text-right text-xs font-medium tabular-nums">
@@ -342,7 +379,7 @@ export function ProductForm({ initialData, onSubmit, isLoading, formId = 'produc
                           </div>
 
                           {isOpen && (
-                            <div className="space-y-4 border-t bg-muted/20 p-4">
+                            <div className="space-y-4 rounded-b-[14px] border border-t-0 border-sage p-4 shadow-[0_0_0_3px_#F0F5EE]">
                               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 <FormField
                                   control={form.control}
@@ -428,23 +465,27 @@ export function ProductForm({ initialData, onSubmit, isLoading, formId = 'produc
           </div>
 
           {/* Sidebar column */}
-          <div className="space-y-6">
-            <Card>
+          <div className="panel space-y-3 p-3 sm:p-4">
+            <Card className={SECTION}>
               <CardHeader>
-                <CardTitle className="text-base">Estado</CardTitle>
+                <CardTitle className="text-[22px]">Estado</CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
                 <FormField
                   control={form.control}
                   name="isActive"
                   render={({ field }) => (
-                    <FormItem className="flex flex-row items-start space-x-3 space-y-0 rounded-md border p-3">
+                    <FormItem
+                      className={`flex flex-row-reverse items-start gap-3.5 space-y-0 rounded-[14px] border p-3.5 ${
+                        field.value ? 'border-sage-line bg-[#F3F7F1]' : 'border-transparent bg-paper'
+                      }`}
+                    >
                       <FormControl>
-                        <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                        <SwitchControl checked={!!field.value} onCheckedChange={field.onChange} />
                       </FormControl>
-                      <div className="space-y-1 leading-none">
+                      <div className="flex-1 space-y-1 leading-snug">
                         <FormLabel>Producto activo</FormLabel>
-                        <p className="text-xs text-muted-foreground">
+                        <p className="text-[13px] text-[#5C5148]">
                           Si lo desactivas no aparecerá en la tienda.
                         </p>
                       </div>
@@ -455,13 +496,17 @@ export function ProductForm({ initialData, onSubmit, isLoading, formId = 'produc
                   control={form.control}
                   name="isB2BOnly"
                   render={({ field }) => (
-                    <FormItem className="flex flex-row items-start space-x-3 space-y-0 rounded-md border p-3">
+                    <FormItem
+                      className={`flex flex-row-reverse items-start gap-3.5 space-y-0 rounded-[14px] border p-3.5 ${
+                        field.value ? 'border-sage-line bg-[#F3F7F1]' : 'border-transparent bg-paper'
+                      }`}
+                    >
                       <FormControl>
-                        <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                        <SwitchControl checked={!!field.value} onCheckedChange={field.onChange} />
                       </FormControl>
-                      <div className="space-y-1 leading-none">
+                      <div className="flex-1 space-y-1 leading-snug">
                         <FormLabel>Solo para B2B</FormLabel>
-                        <p className="text-xs text-muted-foreground">
+                        <p className="text-[13px] text-[#5C5148]">
                           Se oculta de la tienda principal y solo aparece en el catálogo B2B.
                         </p>
                       </div>
@@ -472,13 +517,17 @@ export function ProductForm({ initialData, onSubmit, isLoading, formId = 'produc
                   control={form.control}
                   name="isCustomizable"
                   render={({ field }) => (
-                    <FormItem className="flex flex-row items-start space-x-3 space-y-0 rounded-md border p-3">
+                    <FormItem
+                      className={`flex flex-row-reverse items-start gap-3.5 space-y-0 rounded-[14px] border p-3.5 ${
+                        field.value ? 'border-sage-line bg-[#F3F7F1]' : 'border-transparent bg-paper'
+                      }`}
+                    >
                       <FormControl>
-                        <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                        <SwitchControl checked={!!field.value} onCheckedChange={field.onChange} />
                       </FormControl>
-                      <div className="space-y-1 leading-none">
+                      <div className="flex-1 space-y-1 leading-snug">
                         <FormLabel>Tote personalizable</FormLabel>
-                        <p className="text-xs text-muted-foreground">
+                        <p className="text-[13px] text-[#5C5148]">
                           El cliente escribe su frase y la ve en el bolso antes de comprar. Úsalo solo en el tote
                           bag: la vista previa dibuja el recuadro de ese diseño.
                         </p>
@@ -489,9 +538,9 @@ export function ProductForm({ initialData, onSubmit, isLoading, formId = 'produc
               </CardContent>
             </Card>
 
-            <Card>
+            <Card className={SECTION}>
               <CardHeader>
-                <CardTitle className="text-base">Organización</CardTitle>
+                <CardTitle className="text-[22px]">Organización</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 <FormField
@@ -500,20 +549,29 @@ export function ProductForm({ initialData, onSubmit, isLoading, formId = 'produc
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>Universo</FormLabel>
-                      <Select key={field.value || 'empty-universe'} onValueChange={field.onChange} value={field.value}>
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder="Seleccionar universo" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          {universes?.map((universe) => (
-                            <SelectItem key={universe.id} value={universe.id}>
-                              {universe.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <FormControl>
+                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                          {[...(universes ?? [])]
+                            .sort((a, b) => a.order - b.order)
+                            .map((universe) => {
+                              const active = field.value === universe.id;
+                              return (
+                                <button
+                                  key={universe.id}
+                                  type="button"
+                                  onClick={() => field.onChange(universe.id)}
+                                  aria-pressed={active}
+                                  className={`flex h-11 items-center justify-center gap-2 rounded-xl border text-sm font-medium transition-colors ${
+                                    active ? 'border-sage bg-sage-soft text-forest' : 'border-line bg-white hover:bg-paper'
+                                  }`}
+                                >
+                                  <span className="h-2 w-2 rounded-full" style={{ background: uniColors.get(universe.id) }} />
+                                  {universe.name}
+                                </button>
+                              );
+                            })}
+                        </div>
+                      </FormControl>
                       <FormMessage />
                     </FormItem>
                   )}
@@ -553,9 +611,9 @@ export function ProductForm({ initialData, onSubmit, isLoading, formId = 'produc
               </CardContent>
             </Card>
 
-            <Card>
+            <Card className={SECTION}>
               <CardHeader>
-                <CardTitle className="text-base">Precio e inventario</CardTitle>
+                <CardTitle className="text-[22px]">Precio e inventario</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 <FormField
@@ -643,9 +701,9 @@ export function ProductForm({ initialData, onSubmit, isLoading, formId = 'produc
               </CardContent>
             </Card>
 
-            <Card>
+            <Card className={SECTION}>
               <CardHeader>
-                <CardTitle className="text-base">Dimensiones (cm)</CardTitle>
+                <CardTitle className="text-[22px]">Dimensiones (cm)</CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="grid grid-cols-3 gap-3">

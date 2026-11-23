@@ -12,6 +12,7 @@ import {
   type PeriodKey,
 } from '@/lib/dashboard';
 import { cn } from '@/lib/utils';
+import { universeColors } from '@/lib/order-status';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -24,7 +25,6 @@ const MONTHS_LONG = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Jul
 
 /** Colores por posición para canales y universos (paleta de marca). */
 const SERIES = ['#1F352B', '#B6CCB0', '#B55934', '#B09A6A'];
-const UNIVERSE_DOTS = ['#8FB087', '#302720', '#B55934', '#B09A6A'];
 
 const CHART_H = 250;
 
@@ -148,9 +148,9 @@ export function DashboardInsights({ orders, expenses, users, products, universes
       }),
     );
     // Todos los universos, también los que no vendieron: eso también es dato.
-    return [...universes]
-      .sort((a, b) => a.order - b.order)
-      .map((u, idx) => ({ id: u.id, name: u.name, value: m.get(u.id) || 0, dot: UNIVERSE_DOTS[idx % UNIVERSE_DOTS.length] }))
+    const colors = universeColors(universes);
+    return universes
+      .map((u) => ({ id: u.id, name: u.name, value: m.get(u.id) || 0, dot: colors.get(u.id) || '#B09A6A' }))
       .sort((a, b) => b.value - a.value);
   }, [curOrders, products, universes]);
   const universeMax = Math.max(1, ...universeSales.map((u) => u.value));
