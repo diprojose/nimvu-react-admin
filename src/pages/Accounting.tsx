@@ -1,26 +1,31 @@
 import { useState, useMemo, useCallback } from 'react';
-import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from '@/components/ui/table';
-import {
-  Dialog, DialogContent, DialogHeader, DialogTitle,
-} from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from '@/components/ui/select';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Plus, Trash2, TrendingUp, TrendingDown, DollarSign, Download, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Plus, Trash2, TrendingUp, TrendingDown, Download, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useOrders } from '@/hooks/useOrders';
 import { useExpenses, useCreateExpense, useDeleteExpense } from '@/hooks/useExpenses';
-import type { ExpenseCategory } from '@/types';
+import type { Expense, ExpenseCategory, Order } from '@/types';
 import {
-  format, parseISO, isSameMonth, isSameYear,
-  startOfMonth, addMonths, subMonths, addYears, subYears, getYear,
+  format,
+  parseISO,
+  isSameMonth,
+  isSameYear,
+  isToday,
+  isYesterday,
+  startOfMonth,
+  addMonths,
+  subMonths,
+  addYears,
+  subYears,
+  getYear,
 } from 'date-fns';
 import { es } from 'date-fns/locale';
 import * as XLSX from 'xlsx';
+import { PAYMENT_LABELS, formatCurrency, orderCustomerName } from '@/lib/dashboard';
+import { CHANNEL_DOT, STATUS_TONES, avatarBg, initials } from '@/lib/order-status';
+import { cn } from '@/lib/utils';
 
 const CATEGORY_LABELS: Record<ExpenseCategory, string> = {
   FILAMENT: 'Filamento',
@@ -33,16 +38,8 @@ const CATEGORY_LABELS: Record<ExpenseCategory, string> = {
   OTHER: 'Otro',
 };
 
-const CATEGORY_COLORS: Record<ExpenseCategory, string> = {
-  FILAMENT: 'bg-blue-100 text-blue-800',
-  PACKAGING: 'bg-amber-100 text-amber-800',
-  ADVERTISING: 'bg-purple-100 text-purple-800',
-  SHIPPING: 'bg-indigo-100 text-indigo-800',
-  TOOLS: 'bg-gray-100 text-gray-800',
-  MAINTENANCE: 'bg-orange-100 text-orange-800',
-  SOFTWARE: 'bg-cyan-100 text-cyan-800',
-  OTHER: 'bg-stone-100 text-stone-800',
-};
+/** Colores de la paleta para el reparto de gastos, por posición. */
+const SERIES = ['#1F352B', '#B6CCB0', '#B55934', '#B09A6A', '#8FB087', '#302720', '#E6C3B1', '#A39A8E'];
 
 type Tab = 'income' | 'expenses';
 type PeriodMode = 'month' | 'year' | 'all';
@@ -53,31 +50,36 @@ const MODE_LABELS: Record<PeriodMode, string> = {
   all: 'Todo',
 };
 
-const PAYMENT_LABELS: Record<string, string> = {
-  WHATSAPP: 'WhatsApp',
-  CASH_ON_DELIVERY: 'Contra Entrega',
-  MERCADO_LIBRE: 'Mercado Libre',
-  WOMPI: 'Wompi',
-};
 const paymentLabel = (m?: string) => PAYMENT_LABELS[m || ''] || 'Wompi';
+const statusLabel = (s?: string) => STATUS_TONES[s as keyof typeof STATUS_TONES]?.label || 'Pendiente';
 
-const STATUS_LABELS: Record<string, string> = {
-  DELIVERED: 'Entregado',
-  SHIPPED: 'En camino',
-  PACKED: 'Empacado',
-  PROCESSING: 'En preparación',
-  PENDING: 'Pendiente',
-};
-const statusLabel = (s?: string) => STATUS_LABELS[s || ''] || 'Pendiente';
+/** Días que se muestran de entrada en el libro; el resto con "Cargar más". */
+const DAYS_PAGE = 15;
 
-const formatCurrency = (n: number) =>
-  new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', minimumFractionDigits: 0 }).format(n);
+/** "Hoy · 23 nov", "Ayer · 22 nov", "Viernes 20 nov". */
+function dayLabel(d: Date): string {
+  const short = format(d, 'd MMM', { locale: es });
+  if (isToday(d)) return `Hoy · ${short}`;
+  if (isYesterday(d)) return `Ayer · ${short}`;
+  const s = format(d, "EEEE d MMM", { locale: es });
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+function groupByDay<T>(items: T[], dateOf: (t: T) => string) {
+  const map = new Map<string, T[]>();
+  items.forEach((it) => {
+    const key = format(parseISO(dateOf(it)), 'yyyy-MM-dd');
+    map.set(key, [...(map.get(key) || []), it]);
+  });
+  return [...map.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([key, rows]) => ({ key, rows }));
+}
 
 export default function Accounting() {
   const [tab, setTab] = useState<Tab>('income');
   const [mode, setMode] = useState<PeriodMode>('month');
   const [selectedMonth, setSelectedMonth] = useState<Date>(startOfMonth(new Date()));
   const [isFormOpen, setIsFormOpen] = useState(false);
+  const [daysState, setDaysState] = useState({ key: '', count: DAYS_PAGE });
 
   // Form state
   const [formDesc, setFormDesc] = useState('');
@@ -94,35 +96,25 @@ export default function Accounting() {
   const filterByPeriod = useCallback(
     <T extends { date?: string; createdAt?: string }>(items: T[]) => {
       if (mode === 'all') return items;
-      return items.filter(item => {
+      return items.filter((item) => {
         const d = parseISO(item.date || item.createdAt || '');
         return mode === 'month' ? isSameMonth(d, selectedMonth) : isSameYear(d, selectedMonth);
       });
     },
-    [mode, selectedMonth]
+    [mode, selectedMonth],
   );
 
-  // Income: delivered/non-cancelled orders
-  const activeOrders = useMemo(
-    () => filterByPeriod(orders.filter(o => o.status !== 'CANCELLED')),
-    [orders, filterByPeriod]
-  );
-  const totalIncome = useMemo(
-    () => activeOrders.reduce((sum, o) => sum + o.total, 0),
-    [activeOrders]
-  );
+  // Ingresos: órdenes no canceladas
+  const activeOrders = useMemo(() => filterByPeriod(orders.filter((o) => o.status !== 'CANCELLED')), [orders, filterByPeriod]);
+  const totalIncome = useMemo(() => activeOrders.reduce((sum, o) => sum + o.total, 0), [activeOrders]);
 
-  // Expenses
+  // Gastos
   const filteredExpenses = useMemo(() => filterByPeriod(expenses), [expenses, filterByPeriod]);
-  const totalExpenses = useMemo(
-    () => filteredExpenses.reduce((sum, e) => sum + e.amount, 0),
-    [filteredExpenses]
-  );
+  const totalExpenses = useMemo(() => filteredExpenses.reduce((sum, e) => sum + e.amount, 0), [filteredExpenses]);
 
-  // By category breakdown
   const expensesByCategory = useMemo(() => {
     const map: Record<string, number> = {};
-    filteredExpenses.forEach(e => {
+    filteredExpenses.forEach((e) => {
       map[e.category] = (map[e.category] || 0) + e.amount;
     });
     return Object.entries(map)
@@ -131,24 +123,27 @@ export default function Accounting() {
   }, [filteredExpenses]);
 
   const profit = totalIncome - totalExpenses;
+  const margin = totalIncome > 0 ? Math.round((profit / totalIncome) * 100) : null;
+  const expenseShare = totalIncome > 0 ? Math.min(100, (totalExpenses / totalIncome) * 100) : totalExpenses > 0 ? 100 : 0;
+
+  const incomeDays = useMemo(() => groupByDay<Order>(activeOrders, (o) => o.createdAt), [activeOrders]);
+  const expenseDays = useMemo(() => groupByDay<Expense>(filteredExpenses, (e) => e.date), [filteredExpenses]);
+
+  const filterKey = [tab, mode, selectedMonth.toISOString()].join('|');
+  const daysShown = daysState.key === filterKey ? daysState.count : DAYS_PAGE;
+  const days = tab === 'income' ? incomeDays : expenseDays;
 
   // Period label + navigation
   const periodLabel =
-    mode === 'all' ? 'Todo'
-    : mode === 'year' ? format(selectedMonth, 'yyyy')
-    : format(selectedMonth, 'MMMM yyyy', { locale: es });
+    mode === 'all' ? 'Todo' : mode === 'year' ? format(selectedMonth, 'yyyy') : format(selectedMonth, 'MMMM yyyy', { locale: es });
 
-  const goPrev = () =>
-    setSelectedMonth(mode === 'year' ? subYears(selectedMonth, 1) : subMonths(selectedMonth, 1));
-  const goNext = () =>
-    setSelectedMonth(mode === 'year' ? addYears(selectedMonth, 1) : addMonths(selectedMonth, 1));
+  const goPrev = () => setSelectedMonth(mode === 'year' ? subYears(selectedMonth, 1) : subMonths(selectedMonth, 1));
+  const goNext = () => setSelectedMonth(mode === 'year' ? addYears(selectedMonth, 1) : addMonths(selectedMonth, 1));
 
   // Disable "next" once we reach the current month/year (no future data)
   const now = new Date();
   const isAtCurrentPeriod =
-    mode === 'year'
-      ? getYear(selectedMonth) >= getYear(now)
-      : startOfMonth(selectedMonth) >= startOfMonth(now);
+    mode === 'year' ? getYear(selectedMonth) >= getYear(now) : startOfMonth(selectedMonth) >= startOfMonth(now);
 
   const handleExportExcel = () => {
     if (activeOrders.length === 0 && filteredExpenses.length === 0) {
@@ -173,7 +168,7 @@ export default function Accounting() {
     wsResumen['!cols'] = [{ wch: 28 }, { wch: 20 }];
 
     // Sheet 2: Ingresos
-    const incomeRows = activeOrders.map(o => ({
+    const incomeRows = activeOrders.map((o) => ({
       'Fecha': format(parseISO(o.createdAt), 'dd/MM/yyyy', { locale: es }),
       'Cliente': o.user?.name || 'Cliente',
       'Email': o.user?.email || '',
@@ -185,7 +180,7 @@ export default function Accounting() {
     wsIngresos['!cols'] = [{ wch: 12 }, { wch: 28 }, { wch: 28 }, { wch: 16 }, { wch: 16 }, { wch: 14 }];
 
     // Sheet 3: Gastos
-    const expenseRows = filteredExpenses.map(e => ({
+    const expenseRows = filteredExpenses.map((e) => ({
       'Fecha': format(parseISO(e.date), 'dd/MM/yyyy', { locale: es }),
       'Descripción': e.description,
       'Categoría': CATEGORY_LABELS[e.category],
@@ -234,253 +229,268 @@ export default function Accounting() {
   };
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap justify-between items-center gap-3">
-        <h1 className="text-3xl font-bold">Contabilidad</h1>
-        <div className="flex gap-2">
-          <Button variant="outline" onClick={handleExportExcel} className="gap-2">
-            <Download className="h-4 w-4" />
-            Exportar Excel
-          </Button>
-          <Button onClick={() => setIsFormOpen(true)} className="bg-black text-white hover:bg-gray-800 gap-2">
-            <Plus className="h-4 w-4" />
-            Agregar Gasto
-          </Button>
-        </div>
-      </div>
-
-      {/* Period filters + navigation */}
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="flex gap-2">
-          {(Object.keys(MODE_LABELS) as PeriodMode[]).map(key => (
-            <button
-              key={key}
-              onClick={() => setMode(key)}
-              className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${
-                mode === key ? 'bg-black text-white' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-              }`}
-            >
-              {MODE_LABELS[key]}
-            </button>
-          ))}
-        </div>
-
-        {mode !== 'all' && (
-          <div className="flex items-center gap-1">
-            <Button variant="outline" size="sm" onClick={goPrev} className="h-8 w-8 p-0">
-              <ChevronLeft className="h-4 w-4" />
-            </Button>
-            <span className="text-sm font-medium capitalize min-w-[130px] text-center select-none">
-              {periodLabel}
-            </span>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={goNext}
-              disabled={isAtCurrentPeriod}
-              className="h-8 w-8 p-0"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </Button>
-          </div>
-        )}
-      </div>
-
-      {/* Summary cards */}
-      <div className="grid gap-4 md:grid-cols-3">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Ingresos</CardTitle>
-            <TrendingUp className="h-4 w-4 text-green-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-green-600">{formatCurrency(totalIncome)}</div>
-            <p className="text-xs text-muted-foreground">{activeOrders.length} órdenes activas</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Gastos</CardTitle>
-            <TrendingDown className="h-4 w-4 text-red-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-red-600">{formatCurrency(totalExpenses)}</div>
-            <p className="text-xs text-muted-foreground">{filteredExpenses.length} gastos registrados</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Ganancia Neta</CardTitle>
-            <DollarSign className={`h-4 w-4 ${profit >= 0 ? 'text-green-600' : 'text-red-600'}`} />
-          </CardHeader>
-          <CardContent>
-            <div className={`text-2xl font-bold ${profit >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-              {formatCurrency(profit)}
-            </div>
-            <p className="text-xs text-muted-foreground">Ingresos - Gastos</p>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Category breakdown */}
-      {expensesByCategory.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm font-medium">Gastos por Categoría</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-2">
-              {expensesByCategory.map(({ category, total }) => (
-                <div key={category} className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${CATEGORY_COLORS[category]}`}>
-                      {CATEGORY_LABELS[category]}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <div className="w-32 bg-gray-100 rounded-full h-2">
-                      <div
-                        className="bg-red-400 h-2 rounded-full"
-                        style={{ width: `${(total / totalExpenses) * 100}%` }}
-                      />
-                    </div>
-                    <span className="text-sm font-medium w-28 text-right">{formatCurrency(total)}</span>
-                  </div>
-                </div>
+    <div className="panel flex flex-col gap-[18px] p-4 sm:p-6">
+      {/* ── Encabezado ── */}
+      <div className="flex flex-wrap items-end gap-4">
+        <div className="flex min-w-[260px] flex-1 flex-col gap-3">
+          <h1 className="font-serif text-4xl font-normal leading-[1.05] tracking-tight sm:text-[46px]">Contabilidad</h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-none rounded-full bg-[#ECE9E2] p-[3px]">
+              {(Object.keys(MODE_LABELS) as PeriodMode[]).map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setMode(key)}
+                  className={cn(
+                    'rounded-full px-4 py-[7px] text-[13px] font-medium',
+                    mode === key ? 'bg-white shadow-[0_1px_3px_rgba(48,39,32,0.12)]' : 'text-stone-dark hover:text-ink',
+                  )}
+                >
+                  {MODE_LABELS[key]}
+                </button>
               ))}
             </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Tabs */}
-      <div className="flex gap-1 border-b">
-        <button
-          onClick={() => setTab('income')}
-          className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
-            tab === 'income' ? 'border-black text-black' : 'border-transparent text-gray-500 hover:text-gray-700'
-          }`}
-        >
-          Ingresos ({activeOrders.length})
+            {mode !== 'all' && (
+              <div className="flex flex-none items-center gap-1 rounded-full border border-line bg-white p-[3px]">
+                <button type="button" onClick={goPrev} aria-label="Periodo anterior" className="flex h-[30px] w-[30px] items-center justify-center rounded-full hover:bg-cream">
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <span className="min-w-[120px] select-none whitespace-nowrap px-2 text-center text-sm font-medium capitalize">{periodLabel}</span>
+                <button
+                  type="button"
+                  onClick={goNext}
+                  disabled={isAtCurrentPeriod}
+                  aria-label="Periodo siguiente"
+                  className="flex h-[30px] w-[30px] items-center justify-center rounded-full hover:bg-cream disabled:text-[#C9C1B3] disabled:hover:bg-transparent"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+        <button type="button" onClick={handleExportExcel} className="pill h-11 px-[18px]">
+          <Download className="h-4 w-4" /> Exportar Excel
         </button>
         <button
-          onClick={() => setTab('expenses')}
-          className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
-            tab === 'expenses' ? 'border-black text-black' : 'border-transparent text-gray-500 hover:text-gray-700'
-          }`}
+          type="button"
+          onClick={() => setIsFormOpen(true)}
+          className="flex h-11 items-center gap-2 rounded-full bg-black px-5 text-sm font-medium text-white hover:bg-forest"
         >
-          Gastos ({filteredExpenses.length})
+          <Plus className="h-4 w-4" /> Agregar gasto
         </button>
       </div>
 
-      {/* Tab content */}
-      <div className="rounded-md border bg-white">
-        {tab === 'income' ? (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Fecha</TableHead>
-                <TableHead>Cliente</TableHead>
-                <TableHead>Canal</TableHead>
-                <TableHead>Estado</TableHead>
-                <TableHead className="text-right">Total</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {activeOrders.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={5} className="text-center text-gray-400 py-10">
-                    No hay ingresos en este período
-                  </TableCell>
-                </TableRow>
-              ) : (
-                activeOrders.map(order => (
-                  <TableRow key={order.id}>
-                    <TableCell>{format(parseISO(order.createdAt), 'dd MMM yyyy', { locale: es })}</TableCell>
-                    <TableCell className="font-medium">{order.user?.name || 'Cliente'}</TableCell>
-                    <TableCell>
-                      <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${
-                        order.paymentMethod === 'WHATSAPP'
-                          ? 'bg-green-100 text-green-700'
-                          : order.paymentMethod === 'CASH_ON_DELIVERY'
-                          ? 'bg-orange-100 text-orange-700'
-                          : order.paymentMethod === 'MERCADO_LIBRE'
-                          ? 'bg-yellow-100 text-yellow-800'
-                          : 'bg-purple-100 text-purple-700'
-                      }`}>
-                        {order.paymentMethod === 'WHATSAPP' ? 'WhatsApp'
-                          : order.paymentMethod === 'CASH_ON_DELIVERY' ? 'Contra Entrega'
-                          : order.paymentMethod === 'MERCADO_LIBRE' ? 'Mercado Libre'
-                          : 'Wompi'}
-                      </span>
-                    </TableCell>
-                    <TableCell>
-                      <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${
-                        order.status === 'DELIVERED' ? 'bg-green-100 text-green-800'
-                        : order.status === 'SHIPPED' ? 'bg-indigo-100 text-indigo-800'
-                        : order.status === 'PACKED' ? 'bg-teal-100 text-teal-800'
-                        : order.status === 'PROCESSING' ? 'bg-blue-100 text-blue-800'
-                        : 'bg-yellow-100 text-yellow-800'
-                      }`}>
-                        {order.status === 'DELIVERED' ? 'Entregado' : order.status === 'SHIPPED' ? 'En camino' : order.status === 'PACKED' ? 'Empacado' : order.status === 'PROCESSING' ? 'En preparación' : 'Pendiente'}
-                      </span>
-                    </TableCell>
-                    <TableCell className="text-right font-medium">{formatCurrency(order.total)}</TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Fecha</TableHead>
-                <TableHead>Descripción</TableHead>
-                <TableHead>Categoría</TableHead>
-                <TableHead>Notas</TableHead>
-                <TableHead className="text-right">Monto</TableHead>
-                <TableHead className="w-[60px]"></TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {expensesLoading ? (
-                <TableRow>
-                  <TableCell colSpan={6} className="text-center py-10">Cargando gastos...</TableCell>
-                </TableRow>
-              ) : filteredExpenses.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={6} className="text-center text-gray-400 py-10">
-                    No hay gastos registrados en este período
-                  </TableCell>
-                </TableRow>
-              ) : (
-                filteredExpenses.map(expense => (
-                  <TableRow key={expense.id}>
-                    <TableCell>{format(parseISO(expense.date), 'dd MMM yyyy', { locale: es })}</TableCell>
-                    <TableCell className="font-medium">{expense.description}</TableCell>
-                    <TableCell>
-                      <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${CATEGORY_COLORS[expense.category]}`}>
-                        {CATEGORY_LABELS[expense.category]}
-                      </span>
-                    </TableCell>
-                    <TableCell className="max-w-[200px] truncate text-gray-500">{expense.notes || '—'}</TableCell>
-                    <TableCell className="text-right font-medium text-red-600">{formatCurrency(expense.amount)}</TableCell>
-                    <TableCell>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => handleDeleteExpense(expense.id)}
-                        className="h-8 w-8 p-0 text-gray-400 hover:text-red-600"
+      {/* ── Resumen ── */}
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="flex flex-col gap-3 rounded-[20px] bg-forest p-[22px] text-white">
+          <div className="flex items-center justify-between gap-2">
+            <span className="whitespace-nowrap text-sm font-medium text-sage">Ganancia neta</span>
+            {margin !== null && (
+              <span
+                className={cn(
+                  'rounded-full px-2.5 py-1 text-xs font-medium',
+                  margin >= 0 ? 'bg-sage text-forest-ink' : 'bg-[#E8A586] text-[#5A2410]',
+                )}
+              >
+                Margen {margin}%
+              </span>
+            )}
+          </div>
+          <span className={cn('font-serif text-5xl leading-none tracking-tight sm:text-[60px]', profit < 0 && 'text-[#E8A586]')}>
+            {formatCurrency(profit)}
+          </span>
+          <div className="mt-1 flex h-2.5 gap-[3px] overflow-hidden rounded-full">
+            {100 - expenseShare > 0 && <span className="rounded-full bg-sage" style={{ flex: 100 - expenseShare }} />}
+            {expenseShare > 0 && <span className="rounded-full bg-[#E8A586]" style={{ flex: expenseShare }} />}
+            {expenseShare === 0 && totalIncome === 0 && <span className="flex-1 rounded-full bg-white/15" />}
+          </div>
+          <div className="flex flex-wrap gap-4 text-[13px] text-[#DDE7D8]">
+            <span className="flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-sage" /> Ingresos − Gastos
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-[#E8A586]" /> Gastos {Math.round(expenseShare)}%
+            </span>
+          </div>
+        </div>
+        <div className="flex flex-col gap-3 rounded-[20px] bg-white p-[22px]">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-medium text-stone-dark">Ingresos</span>
+            <span className="flex h-[34px] w-[34px] items-center justify-center rounded-full bg-sage-soft text-forest">
+              <TrendingUp className="h-4 w-4" />
+            </span>
+          </div>
+          <span className="font-serif text-4xl leading-none tracking-tight sm:text-[42px]">{formatCurrency(totalIncome)}</span>
+          <span className="mt-auto text-sm text-muted-foreground">{activeOrders.length} órdenes activas</span>
+        </div>
+        <div className="flex flex-col gap-3 rounded-[20px] bg-white p-[22px]">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-medium text-stone-dark">Gastos</span>
+            <span className="flex h-[34px] w-[34px] items-center justify-center rounded-full bg-clay-soft text-clay">
+              <TrendingDown className="h-4 w-4" />
+            </span>
+          </div>
+          <span className="font-serif text-4xl leading-none tracking-tight sm:text-[42px]">{formatCurrency(totalExpenses)}</span>
+          <span className="mt-auto text-sm text-muted-foreground">{filteredExpenses.length} gastos registrados</span>
+        </div>
+      </div>
+
+      {/* ── Gastos por categoría ── */}
+      {expensesByCategory.length > 0 && (
+        <div className="grid items-center gap-5 rounded-[20px] bg-white px-[22px] py-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:gap-9">
+          <div className="flex flex-col gap-3.5">
+            <span className="font-serif text-[22px]">Gastos por categoría</span>
+            <div className="flex h-[18px] gap-1">
+              {expensesByCategory.map(({ category, total }, i) => (
+                <span key={category} className="rounded-md" style={{ flex: total, background: SERIES[i % SERIES.length] }} />
+              ))}
+            </div>
+          </div>
+          <div className="flex flex-col gap-2.5">
+            {expensesByCategory.map(({ category, total }, i) => (
+              <div key={category} className="flex items-center gap-3">
+                <span className="h-2.5 w-2.5 flex-none rounded-[3px]" style={{ background: SERIES[i % SERIES.length] }} />
+                <span className="flex-1 text-sm font-medium">{CATEGORY_LABELS[category]}</span>
+                <span className="text-[13px] text-muted-foreground">{Math.round((total / totalExpenses) * 100)}%</span>
+                <span className="w-[110px] text-right font-serif text-[17px] font-medium">{formatCurrency(total)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ── Pestañas ── */}
+      <div className="flex items-center gap-6 border-b border-line">
+        {(
+          [
+            ['income', 'Ingresos', activeOrders.length],
+            ['expenses', 'Gastos', filteredExpenses.length],
+          ] as const
+        ).map(([key, label, count]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setTab(key)}
+            className={cn(
+              '-mb-px border-b-2 px-1 py-2.5 text-[15px] font-medium transition-colors',
+              tab === key ? 'border-ink text-ink' : 'border-transparent text-muted-foreground hover:text-ink',
+            )}
+          >
+            {label} <span className="text-muted-foreground">{count}</span>
+          </button>
+        ))}
+      </div>
+
+      {/* ── Libro agrupado por día ── */}
+      <div className="flex flex-col gap-3.5">
+        {tab === 'expenses' && expensesLoading && <p className="py-8 text-center text-sm text-muted-foreground">Cargando gastos…</p>}
+        {days.length === 0 && !(tab === 'expenses' && expensesLoading) && (
+          <div className="rounded-2xl bg-white py-12 text-center text-sm text-muted-foreground">
+            {tab === 'income' ? 'No hay ingresos en este período' : 'No hay gastos registrados en este período'}
+          </div>
+        )}
+
+        {tab === 'income' &&
+          (days as { key: string; rows: Order[] }[]).slice(0, daysShown).map((g) => (
+            <div key={g.key} className="flex flex-col gap-1.5">
+              <div className="flex items-baseline gap-2.5 px-1.5">
+                <span className="font-serif text-lg">{dayLabel(parseISO(g.key))}</span>
+                <span className="flex-1 text-[13px] text-muted-foreground">
+                  {g.rows.length} {g.rows.length === 1 ? 'orden' : 'órdenes'}
+                </span>
+                <span className="text-[15px] font-medium">{formatCurrency(g.rows.reduce((s, o) => s + o.total, 0))}</span>
+              </div>
+              <div className="-mx-1 overflow-x-auto px-1">
+                <div className="flex min-w-[600px] flex-col gap-1.5">
+                  {g.rows.map((order) => {
+                    const name = orderCustomerName(order);
+                    const tone = STATUS_TONES[order.status];
+                    return (
+                      <div
+                        key={order.id}
+                        className="grid h-14 grid-cols-[minmax(0,2fr)_160px_180px_140px] items-center gap-3 rounded-[14px] bg-white px-3.5"
                       >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span
+                            className="flex h-8 w-8 flex-none items-center justify-center rounded-full font-serif text-[13px] font-medium"
+                            style={{ background: avatarBg(name) }}
+                          >
+                            {initials(name)}
+                          </span>
+                          <span className="truncate text-[15px] font-medium">{name}</span>
+                        </div>
+                        <span className="inline-flex items-center gap-[7px] text-[13px] font-medium text-sand-ink">
+                          <span className="h-[7px] w-[7px] rounded-full" style={{ background: CHANNEL_DOT[order.paymentMethod || 'WOMPI'] || '#302720' }} />
+                          {paymentLabel(order.paymentMethod)}
+                        </span>
+                        <span
+                          className="flex items-center gap-[7px] justify-self-start rounded-full border px-2.5 py-[5px] text-xs font-medium"
+                          style={{ background: tone.bg, color: tone.fg, borderColor: tone.border }}
+                        >
+                          <span className="h-[7px] w-[7px] rounded-full" style={{ background: tone.dot }} />
+                          {tone.label}
+                        </span>
+                        <span className="text-right font-serif text-[17px] font-medium">{formatCurrency(order.total)}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          ))}
+
+        {tab === 'expenses' &&
+          !expensesLoading &&
+          (days as { key: string; rows: Expense[] }[]).slice(0, daysShown).map((g) => (
+            <div key={g.key} className="flex flex-col gap-1.5">
+              <div className="flex items-baseline gap-2.5 px-1.5">
+                <span className="font-serif text-lg">{dayLabel(parseISO(g.key))}</span>
+                <span className="flex-1 text-[13px] text-muted-foreground">
+                  {g.rows.length} {g.rows.length === 1 ? 'gasto' : 'gastos'}
+                </span>
+                <span className="text-[15px] font-medium text-clay">{formatCurrency(g.rows.reduce((s, e) => s + e.amount, 0))}</span>
+              </div>
+              <div className="-mx-1 overflow-x-auto px-1">
+                <div className="flex min-w-[600px] flex-col gap-1.5">
+                  {g.rows.map((expense) => {
+                    const i = expensesByCategory.findIndex((c) => c.category === expense.category);
+                    return (
+                      <div
+                        key={expense.id}
+                        className="grid h-14 grid-cols-[minmax(0,1.6fr)_150px_minmax(0,1.2fr)_130px_40px] items-center gap-3 rounded-[14px] bg-white px-3.5"
+                      >
+                        <span className="truncate text-[15px] font-medium">{expense.description}</span>
+                        <span className="flex items-center gap-[7px] text-[13px] font-medium">
+                          <span className="h-2.5 w-2.5 flex-none rounded-[3px]" style={{ background: SERIES[Math.max(i, 0) % SERIES.length] }} />
+                          {CATEGORY_LABELS[expense.category]}
+                        </span>
+                        <span className="truncate text-[13px] text-muted-foreground">{expense.notes || '—'}</span>
+                        <span className="text-right font-serif text-[17px] font-medium text-clay">{formatCurrency(expense.amount)}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteExpense(expense.id)}
+                          aria-label="Eliminar gasto"
+                          className="flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground hover:bg-clay-soft hover:text-clay"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          ))}
+
+        {days.length > daysShown && (
+          <button
+            type="button"
+            onClick={() => setDaysState({ key: filterKey, count: daysShown + DAYS_PAGE })}
+            className="pill self-center px-[18px] py-2.5"
+          >
+            Cargar más días
+          </button>
         )}
       </div>
 
@@ -488,65 +498,48 @@ export default function Accounting() {
       <Dialog open={isFormOpen} onOpenChange={setIsFormOpen}>
         <DialogContent className="max-w-[500px]">
           <DialogHeader>
-            <DialogTitle>Agregar Gasto</DialogTitle>
+            <DialogTitle className="font-serif text-[28px] font-normal">Agregar gasto</DialogTitle>
           </DialogHeader>
-          <div className="space-y-4 mt-4">
+          <div className="mt-2 space-y-4">
             <div>
-              <label className="text-sm font-medium mb-1 block">Descripción *</label>
-              <Input
-                placeholder="Ej: Rollo PLA blanco 1kg"
-                value={formDesc}
-                onChange={e => setFormDesc(e.target.value)}
-              />
+              <label className="mb-1.5 block text-[13px] font-medium text-stone-dark">Descripción *</label>
+              <Input placeholder="Ej: Rollo PLA blanco 1kg" value={formDesc} onChange={(e) => setFormDesc(e.target.value)} />
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="text-sm font-medium mb-1 block">Monto (COP) *</label>
-                <Input
-                  type="number"
-                  placeholder="0"
-                  value={formAmount}
-                  onChange={e => setFormAmount(e.target.value)}
-                />
+                <label className="mb-1.5 block text-[13px] font-medium text-stone-dark">Monto (COP) *</label>
+                <Input type="number" placeholder="0" value={formAmount} onChange={(e) => setFormAmount(e.target.value)} />
               </div>
               <div>
-                <label className="text-sm font-medium mb-1 block">Fecha *</label>
-                <Input
-                  type="date"
-                  value={formDate}
-                  onChange={e => setFormDate(e.target.value)}
-                />
+                <label className="mb-1.5 block text-[13px] font-medium text-stone-dark">Fecha *</label>
+                <Input type="date" value={formDate} onChange={(e) => setFormDate(e.target.value)} />
               </div>
             </div>
             <div>
-              <label className="text-sm font-medium mb-1 block">Categoría *</label>
-              <Select value={formCategory} onValueChange={v => setFormCategory(v as ExpenseCategory)}>
+              <label className="mb-1.5 block text-[13px] font-medium text-stone-dark">Categoría *</label>
+              <Select value={formCategory} onValueChange={(v) => setFormCategory(v as ExpenseCategory)}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {(Object.keys(CATEGORY_LABELS) as ExpenseCategory[]).map(key => (
-                    <SelectItem key={key} value={key}>{CATEGORY_LABELS[key]}</SelectItem>
+                  {(Object.keys(CATEGORY_LABELS) as ExpenseCategory[]).map((key) => (
+                    <SelectItem key={key} value={key}>
+                      {CATEGORY_LABELS[key]}
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
             <div>
-              <label className="text-sm font-medium mb-1 block">Notas</label>
-              <Input
-                placeholder="Notas opcionales..."
-                value={formNotes}
-                onChange={e => setFormNotes(e.target.value)}
-              />
+              <label className="mb-1.5 block text-[13px] font-medium text-stone-dark">Notas</label>
+              <Input placeholder="Notas opcionales..." value={formNotes} onChange={(e) => setFormNotes(e.target.value)} />
             </div>
             <div className="flex justify-end gap-2 pt-2">
-              <Button variant="outline" onClick={() => setIsFormOpen(false)}>Cancelar</Button>
-              <Button
-                onClick={handleSubmit}
-                disabled={!formDesc || !formAmount || createExpense.isPending}
-                className="bg-black text-white hover:bg-gray-800"
-              >
-                {createExpense.isPending ? 'Guardando...' : 'Guardar Gasto'}
+              <Button variant="outline" onClick={() => setIsFormOpen(false)}>
+                Cancelar
+              </Button>
+              <Button onClick={handleSubmit} disabled={!formDesc || !formAmount || createExpense.isPending} className="hover:bg-forest">
+                {createExpense.isPending ? 'Guardando…' : 'Guardar gasto'}
               </Button>
             </div>
           </div>

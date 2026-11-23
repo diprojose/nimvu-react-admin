@@ -6,7 +6,7 @@ import { TopNav } from './TopNav';
  * Páginas que ya siguen el diseño nuevo y arman sus propios paneles.
  * Las demás se muestran dentro de un panel genérico mientras se migran.
  */
-const BARE_PATHS = ['/', '/orders', '/products'];
+const BARE_PATHS = ['/', '/orders', '/products', '/checkout-leads', '/accounting'];
 /** Subrutas que también arman sus propios paneles (editor de producto). */
 const BARE_PREFIXES = ['/products/'];
 
