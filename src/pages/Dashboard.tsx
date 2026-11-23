@@ -7,8 +7,12 @@ import { ArrowUpRight, ChevronDown, MessageCircle } from 'lucide-react';
 import { useOrders } from '@/hooks/useOrders';
 import { useProducts } from '@/hooks/useProducts';
 import { useCheckoutLeads } from '@/hooks/useCheckoutLeads';
+import { useExpenses } from '@/hooks/useExpenses';
+import { useUsers } from '@/hooks/useUsers';
+import { useUniverses } from '@/hooks/useUniverses';
 import { useAuth } from '@/hooks/useAuth';
 import { StatusBoard } from '@/components/dashboard/StatusBoard';
+import { DashboardInsights } from '@/components/dashboard/DashboardInsights';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -64,6 +68,9 @@ export default function Dashboard() {
   const { data: orders = [] } = useOrders();
   const { data: products = [] } = useProducts();
   const { data: leads = [] } = useCheckoutLeads();
+  const { data: expenses = [] } = useExpenses();
+  const { data: users = [] } = useUsers();
+  const { data: universes = [] } = useUniverses();
 
   const now = useMemo(() => new Date(), []);
   const range = useMemo(() => resolveRange(period, now), [period, now]);
@@ -369,6 +376,17 @@ export default function Dashboard() {
           ))}
         </section>
       </div>
+
+      <DashboardInsights
+        orders={validOrders}
+        expenses={expenses}
+        users={users}
+        products={products}
+        universes={universes}
+        period={period}
+        range={range}
+        now={now}
+      />
     </div>
   );
 }
