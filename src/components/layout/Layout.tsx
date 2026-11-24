@@ -1,6 +1,28 @@
+import { useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { TopNav } from './TopNav';
+import { primaryNav, railItems, settingsItems } from './nav-items';
+
+/** Títulos de subrutas que no están en la navegación. */
+const EXTRA_TITLES: [RegExp, string][] = [
+  [/^\/orders\/new/, 'Nueva orden'],
+  [/^\/products\/new/, 'Nuevo producto'],
+  [/^\/products\/[^/]+\/edit/, 'Editar producto'],
+];
+
+/**
+ * Título de la pestaña. Empieza por "Admin" para distinguirla de la tienda
+ * aunque el navegador la muestre cortada.
+ */
+function pageTitle(pathname: string): string {
+  const extra = EXTRA_TITLES.find(([re]) => re.test(pathname))?.[1];
+  const nav = [...primaryNav, ...railItems, ...settingsItems].find((i) =>
+    i.href === '/' ? pathname === '/' : pathname === i.href || pathname.startsWith(`${i.href}/`),
+  );
+  const section = extra ?? nav?.label;
+  return section ? `Admin · ${section}` : 'Admin · Nimvu';
+}
 
 /**
  * Páginas que ya siguen el diseño nuevo y arman sus propios paneles.
@@ -13,6 +35,10 @@ const BARE_PREFIXES = ['/products/', '/orders/'];
 export function Layout() {
   const { pathname } = useLocation();
   const bare = BARE_PATHS.includes(pathname) || BARE_PREFIXES.some((p) => pathname.startsWith(p));
+
+  useEffect(() => {
+    document.title = pageTitle(pathname);
+  }, [pathname]);
 
   return (
     <div className="min-h-screen bg-frame p-2 sm:p-4">
