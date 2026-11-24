@@ -112,6 +112,26 @@ const units = (o: Order) => o.items?.reduce((s, i) => s + i.quantity, 0) || 0;
 const channelOf = (o: Order) => o.paymentMethod || 'WEB';
 const channelLabel = (key: string) => PAYMENT_LABELS[key] || (key === 'WEB' ? 'Web' : key);
 
+/** Minúsculas sin tildes, para que "bogota" encuentre "Bogotá". */
+const stripAccents = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+/**
+ * Todos los textos de la dirección de envío (calle, barrio, ciudad, departamento…)
+ * unidos y sin tildes. Sirve para los dos formatos de dirección que hay en las órdenes.
+ */
+function addressText(order: Order): string {
+  const addr = parseAddress(order);
+  if (addr) {
+    return stripAccents(
+      Object.entries(addr)
+        .filter(([key, value]) => key !== 'phone' && typeof value === 'string')
+        .map(([, value]) => value)
+        .join(' '),
+    );
+  }
+  return typeof order.shippingAddress === 'string' ? stripAccents(order.shippingAddress) : '';
+}
+
 function Checkbox({ checked, onChange, label }: { checked: boolean; onChange: () => void; label: string }) {
   return (
     <button
@@ -224,6 +244,7 @@ export default function Orders() {
     const normalizedQuery = searchQuery.trim().toLowerCase();
     const phoneDigits = normalizedQuery.replace(/\D/g, '');
     const idQuery = normalizedQuery.replace(/^#/, '');
+    const plainQuery = stripAccents(normalizedQuery);
 
     return orders.filter((order) => {
       if (dateFilter !== 'all') {
@@ -249,7 +270,7 @@ export default function Orders() {
         if (!dateMatch) return false;
       }
 
-      // Búsqueda por nombre, teléfono o número de orden.
+      // Búsqueda por nombre, correo, teléfono, número de orden o dirección.
       if (normalizedQuery) {
         const name = orderCustomerName(order).toLowerCase();
         const email = (order.user?.email || '').toLowerCase();
@@ -257,7 +278,8 @@ export default function Orders() {
         const nameMatch = name.includes(normalizedQuery) || email.includes(normalizedQuery);
         const phoneMatch = phoneDigits.length > 0 && phone.includes(phoneDigits);
         const idMatch = idQuery.length >= 4 && order.id.toLowerCase().startsWith(idQuery);
-        if (!nameMatch && !phoneMatch && !idMatch) return false;
+        const addressMatch = plainQuery.length >= 3 && addressText(order).includes(plainQuery);
+        if (!nameMatch && !phoneMatch && !idMatch && !addressMatch) return false;
       }
 
       if (labelFilter === 'pending' && order.labelPrintedAt) return false;
@@ -454,7 +476,7 @@ export default function Orders() {
           <Search className="h-4 w-4 flex-none text-[#8A7F72]" />
           <input
             type="text"
-            placeholder="Buscar por nombre, teléfono o #orden…"
+            placeholder="Buscar por nombre, teléfono, dirección o #orden…"
             value={searchQuery}
             onChange={(e) => setParam('q', e.target.value || null)}
             className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[#8A7F72]"
