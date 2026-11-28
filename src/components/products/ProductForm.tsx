@@ -49,6 +49,54 @@ function SwitchControl({ checked, onCheckedChange }: { checked: boolean; onCheck
   );
 }
 
+/** Lista de piezas pintables como etiquetas: se agregan con Enter o con el botón. */
+function ColorPartsInput({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+  const [draft, setDraft] = useState('');
+  const add = () => {
+    const part = draft.trim();
+    if (!part || value.includes(part) || value.length >= 4) return;
+    onChange([...value, part]);
+    setDraft('');
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {value.map((part) => (
+        <span key={part} className="flex items-center gap-1 rounded-full bg-white px-3 py-1 text-sm shadow-[0_1px_2px_rgba(0,0,0,0.08)]">
+          {part}
+          <button
+            type="button"
+            onClick={() => onChange(value.filter((p) => p !== part))}
+            className="text-stone hover:text-clay"
+            aria-label={`Quitar ${part}`}
+          >
+            ×
+          </button>
+        </span>
+      ))}
+      {value.length < 4 && (
+        <>
+          <input
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                add();
+              }
+            }}
+            maxLength={40}
+            placeholder="Nombre de la pieza"
+            className="h-8 w-40 rounded-full border border-line bg-white px-3 text-sm outline-none focus:border-forest"
+          />
+          <button type="button" onClick={add} className="h-8 rounded-full px-3 text-sm font-medium text-forest hover:bg-sage-soft">
+            Agregar
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
 const variantSchema = z.object({
   id: z.string().optional(),
   name: z.string().min(1, 'Nombre de variante requerido'),
@@ -73,6 +121,7 @@ const productSchema = z.object({
   isB2BOnly: z.boolean().default(false),
   isActive: z.boolean().default(true),
   isCustomizable: z.boolean().default(false),
+  colorParts: z.array(z.string()).default([]),
   variants: z.array(variantSchema).default([]),
   // Precio promocional temporal. Se guarda como texto porque el input debe
   // poder quedar vacío: con z.coerce.number() un campo en blanco se volvería 0
@@ -122,6 +171,7 @@ export function ProductForm({ initialData, onSubmit, isLoading, formId = 'produc
       isB2BOnly: false,
       isActive: true,
       isCustomizable: false,
+      colorParts: [],
       variants: [],
       discountPrice: '',
       discountEndDate: '',
@@ -197,6 +247,7 @@ export function ProductForm({ initialData, onSubmit, isLoading, formId = 'produc
         isB2BOnly: initialData.isB2BOnly || false,
         isActive: initialData.isActive ?? true,
         isCustomizable: initialData.isCustomizable || false,
+        colorParts: initialData.colorParts ?? [],
         discountPrice: initialData.discountPrice ? String(initialData.discountPrice) : '',
         // El input date espera yyyy-MM-dd; la API devuelve ISO completo.
         discountEndDate: initialData.discountEndDate
@@ -531,6 +582,32 @@ export function ProductForm({ initialData, onSubmit, isLoading, formId = 'produc
                           bag: la vista previa dibuja el recuadro de ese diseño.
                         </p>
                       </div>
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="colorParts"
+                  render={({ field }) => (
+                    <FormItem
+                      className={`space-y-2 rounded-[14px] border p-3.5 ${
+                        field.value.length ? 'border-sage-line bg-[#F3F7F1]' : 'border-transparent bg-paper'
+                      }`}
+                    >
+                      <div className="space-y-1 leading-snug">
+                        <FormLabel>Piezas con color</FormLabel>
+                        <p className="text-[13px] text-[#5C5148]">
+                          El cliente elige un color de la{' '}
+                          <a href="/filament-colors" target="_blank" rel="noreferrer" className="underline">
+                            paleta de filamentos
+                          </a>{' '}
+                          para cada pieza (ej: Funda, Base). Déjalo vacío si el producto no tiene elección de color.
+                        </p>
+                      </div>
+                      <FormControl>
+                        <ColorPartsInput value={field.value} onChange={field.onChange} />
+                      </FormControl>
+                      <FormMessage />
                     </FormItem>
                   )}
                 />

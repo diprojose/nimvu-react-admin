@@ -3,6 +3,7 @@ import {
   Globe,
   Image as ImageIcon,
   LayoutDashboard,
+  Palette,
   Layers,
   Package,
   ShoppingBag,
@@ -29,6 +30,7 @@ export const railItems = [
   { href: '/universes', label: 'Universos', icon: Globe },
   { href: '/collections', label: 'Colecciones', icon: Layers },
   { href: '/categories', label: 'Categorías', icon: Tags },
+  { href: '/filament-colors', label: 'Colores de filamento', icon: Palette },
   { href: '/price-calculator', label: 'Calculadora de precios', icon: Calculator },
   { href: '/reviews', label: 'Reseñas', icon: Star },
 ];

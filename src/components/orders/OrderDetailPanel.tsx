@@ -467,6 +467,20 @@ function PanelBody({
                       {item.note}
                     </span>
                   )}
+                  {item.customColors && item.customColors.length > 0 && (
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {item.customColors.map((c) => (
+                        <span
+                          key={c.part}
+                          className="flex items-center gap-1.5 rounded-full border border-line bg-white py-0.5 pl-1 pr-2.5 text-xs"
+                        >
+                          <span className="h-4 w-4 rounded-full border border-black/10" style={{ background: c.hex }} />
+                          <span className="text-muted-foreground">{c.part}:</span>
+                          <span className="font-medium">{c.name}</span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
                   {item.customText && (
                     <CustomTextArt text={item.customText} fileName={`tote-${order.id.slice(0, 8)}-${item.id.slice(0, 4)}`} />
                   )}

@@ -114,6 +114,26 @@ export interface Product {
   isActive?: boolean;
   /** El cliente escribe su propia frase al comprarlo (tote personalizable). */
   isCustomizable?: boolean;
+  /** Piezas que el cliente pinta con la paleta de filamentos; [] = sin colores. */
+  colorParts?: string[];
+}
+
+/** Color de la paleta de filamentos que el cliente puede elegir. */
+export interface FilamentColor {
+  id: string;
+  name: string;
+  /** "#RRGGBB" */
+  hex: string;
+  isActive: boolean;
+  order: number;
+}
+
+/** Color elegido para una pieza, copiado al pedido en el momento de la compra. */
+export interface CustomColorSnapshot {
+  part: string;
+  colorId: string;
+  name: string;
+  hex: string;
 }
 
 export interface B2BPrice {
@@ -225,6 +245,8 @@ export interface OrderItem {
   variant?: Variant;
   /** Frase del cliente en un producto personalizable; es lo que se estampa. */
   customText?: string | null;
+  /** Color elegido por el cliente para cada pieza (productos con colorParts). */
+  customColors?: CustomColorSnapshot[] | null;
   /** Color o detalle acordado con el cliente después de la compra. */
   note?: string | null;
 }
