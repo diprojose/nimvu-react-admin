@@ -114,6 +114,8 @@ export interface Product {
   isActive?: boolean;
   /** El cliente escribe su propia frase al comprarlo (tote personalizable). */
   isCustomizable?: boolean;
+  /** Qué escribe el cliente si isCustomizable: frase del tote o nombre de mascota. */
+  customKind?: 'TOTE' | 'PET_BOWL';
   /** Piezas que el cliente pinta con la paleta de filamentos; [] = sin colores. */
   colorParts?: string[];
 }

@@ -481,7 +481,16 @@ function PanelBody({
                       ))}
                     </div>
                   )}
-                  {item.customText && (
+                  {item.customText && item.product?.customKind === 'PET_BOWL' && (
+                    <div className="mt-1.5 rounded-[12px] border border-amber-200 bg-amber-50 px-3 py-2">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">Nombre a grabar</p>
+                      <p className="mt-0.5 select-all font-mono text-lg">{item.customText}</p>
+                      <p className="mt-1 text-xs text-amber-900/80">
+                        En OpenSCAD: plato-mascotas.scad → Customizer → nombre, pieza "funda".
+                      </p>
+                    </div>
+                  )}
+                  {item.customText && item.product?.customKind !== 'PET_BOWL' && (
                     <CustomTextArt text={item.customText} fileName={`tote-${order.id.slice(0, 8)}-${item.id.slice(0, 4)}`} />
                   )}
                 </div>

@@ -121,6 +121,7 @@ const productSchema = z.object({
   isB2BOnly: z.boolean().default(false),
   isActive: z.boolean().default(true),
   isCustomizable: z.boolean().default(false),
+  customKind: z.enum(['TOTE', 'PET_BOWL']).default('TOTE'),
   colorParts: z.array(z.string()).default([]),
   variants: z.array(variantSchema).default([]),
   // Precio promocional temporal. Se guarda como texto porque el input debe
@@ -171,6 +172,7 @@ export function ProductForm({ initialData, onSubmit, isLoading, formId = 'produc
       isB2BOnly: false,
       isActive: true,
       isCustomizable: false,
+      customKind: 'TOTE',
       colorParts: [],
       variants: [],
       discountPrice: '',
@@ -247,6 +249,7 @@ export function ProductForm({ initialData, onSubmit, isLoading, formId = 'produc
         isB2BOnly: initialData.isB2BOnly || false,
         isActive: initialData.isActive ?? true,
         isCustomizable: initialData.isCustomizable || false,
+        customKind: initialData.customKind ?? 'TOTE',
         colorParts: initialData.colorParts ?? [],
         discountPrice: initialData.discountPrice ? String(initialData.discountPrice) : '',
         // El input date espera yyyy-MM-dd; la API devuelve ISO completo.
@@ -566,24 +569,53 @@ export function ProductForm({ initialData, onSubmit, isLoading, formId = 'produc
                 <FormField
                   control={form.control}
                   name="isCustomizable"
-                  render={({ field }) => (
-                    <FormItem
-                      className={`flex flex-row-reverse items-start gap-3.5 space-y-0 rounded-[14px] border p-3.5 ${
-                        field.value ? 'border-sage-line bg-[#F3F7F1]' : 'border-transparent bg-paper'
-                      }`}
-                    >
-                      <FormControl>
-                        <SwitchControl checked={!!field.value} onCheckedChange={field.onChange} />
-                      </FormControl>
-                      <div className="flex-1 space-y-1 leading-snug">
-                        <FormLabel>Tote personalizable</FormLabel>
-                        <p className="text-[13px] text-[#5C5148]">
-                          El cliente escribe su frase y la ve en el bolso antes de comprar. Úsalo solo en el tote
-                          bag: la vista previa dibuja el recuadro de ese diseño.
-                        </p>
-                      </div>
-                    </FormItem>
-                  )}
+                  render={({ field }) => {
+                    const kind = form.watch('customKind');
+                    const current = field.value ? kind : 'NONE';
+                    const options = [
+                      { value: 'NONE', label: 'Ninguna' },
+                      { value: 'TOTE', label: 'Frase (tote)' },
+                      { value: 'PET_BOWL', label: 'Nombre (plato)' },
+                    ] as const;
+                    return (
+                      <FormItem
+                        className={`space-y-2.5 rounded-[14px] border p-3.5 ${
+                          field.value ? 'border-sage-line bg-[#F3F7F1]' : 'border-transparent bg-paper'
+                        }`}
+                      >
+                        <div className="space-y-1 leading-snug">
+                          <FormLabel>Personalización</FormLabel>
+                          <p className="text-[13px] text-[#5C5148]">
+                            {current === 'TOTE' &&
+                              'El cliente escribe su frase y la ve en el bolso antes de comprar. La vista previa dibuja el recuadro del tote.'}
+                            {current === 'PET_BOWL' &&
+                              'El cliente escribe el nombre de su mascota (máx. 12 caracteres) y lo ve en el plato. Combínalo con "Piezas con color".'}
+                            {current === 'NONE' && 'El producto se compra tal cual, sin texto del cliente.'}
+                          </p>
+                        </div>
+                        <FormControl>
+                          <div className="flex flex-wrap gap-1.5">
+                            {options.map((o) => (
+                              <button
+                                key={o.value}
+                                type="button"
+                                aria-pressed={current === o.value}
+                                onClick={() => {
+                                  field.onChange(o.value !== 'NONE');
+                                  if (o.value !== 'NONE') form.setValue('customKind', o.value);
+                                }}
+                                className={`rounded-full px-3.5 py-1.5 text-sm transition-colors ${
+                                  current === o.value ? 'bg-forest text-white' : 'bg-white text-ink hover:bg-sage-soft'
+                                }`}
+                              >
+                                {o.label}
+                              </button>
+                            ))}
+                          </div>
+                        </FormControl>
+                      </FormItem>
+                    );
+                  }}
                 />
                 <FormField
                   control={form.control}
