@@ -1,8 +1,6 @@
 import { useForm, useFieldArray, type Resolver } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import ReactQuill from 'react-quill-new';
-import 'react-quill-new/dist/quill.snow.css';
 import { Button } from '@/components/ui/button';
 import {
   Form,
@@ -25,6 +23,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Trash, Plus, ChevronDown, ChevronRight, Package } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ImageUpload } from '@/components/ui/image-upload';
+import { RichTextEditor } from './RichTextEditor';
 import { useCategories } from '@/hooks/useCategories';
 import { useUniverses } from '@/hooks/useUniverses';
 import { universeColors } from '@/lib/order-status';
@@ -279,7 +278,7 @@ export function ProductForm({ initialData, onSubmit, isLoading, formId = 'produc
                   render={({ field }) => (
                     <FormItem>
                       <FormControl>
-                        <ReactQuill theme="snow" value={field.value} onChange={field.onChange} />
+                        <RichTextEditor value={field.value ?? ''} onChange={field.onChange} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
