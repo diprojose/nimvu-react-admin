@@ -14,6 +14,7 @@ import {
 } from 'date-fns';
 import { es } from 'date-fns/locale';
 import {
+  Boxes,
   CalendarDays,
   Check,
   ChevronDown,
@@ -42,6 +43,7 @@ import {
 import { ShippingDialog } from '@/components/orders/ShippingDialog';
 import { EditOrderDialog } from '@/components/orders/EditOrderDialog';
 import { OrderDetailPanel } from '@/components/orders/OrderDetailPanel';
+import { PrintSummaryDialog } from '@/components/orders/PrintSummaryDialog';
 import { DateRangePicker } from '@/components/orders/DateRangePicker';
 import {
   DropdownMenu,
@@ -231,6 +233,7 @@ export default function Orders() {
 
   const [shippingOrder, setShippingOrder] = useState<Order | null>(null);
   const [editingOrder, setEditingOrder] = useState<Order | null>(null);
+  const [printSummaryOrders, setPrintSummaryOrders] = useState<Order[] | null>(null);
   const [dateFilter, setDateFilter] = useState<DateFilter>('all');
   const [customRange, setCustomRange] = useState({ start: '', end: '' });
   const [labelFilter, setLabelFilter] = useState<LabelFilter>('all');
@@ -908,6 +911,13 @@ export default function Orders() {
           >
             <Printer className="h-4 w-4" /> Imprimir guías
           </button>
+          <button
+            type="button"
+            onClick={() => setPrintSummaryOrders(selected)}
+            className="flex items-center gap-2 rounded-full bg-white/10 px-4 py-2.5 hover:bg-white/20"
+          >
+            <Boxes className="h-4 w-4" /> Qué imprimir
+          </button>
           <DropdownMenu>
             <DropdownMenuTrigger className="flex items-center gap-1.5 rounded-full bg-white/10 px-4 py-2.5 hover:bg-white/20">
               Cambiar estado <ChevronDown className="h-3.5 w-3.5" />
@@ -963,6 +973,8 @@ export default function Orders() {
         onClose={() => setShippingOrder(null)}
         onSave={handleSaveShipping}
       />
+
+      <PrintSummaryDialog orders={printSummaryOrders} onClose={() => setPrintSummaryOrders(null)} />
 
       <EditOrderDialog
         key={editingOrder?.id ?? 'closed-edit'}
