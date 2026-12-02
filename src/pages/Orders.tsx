@@ -89,7 +89,9 @@ const LABEL_FILTER_LABELS: Record<LabelFilter, string> = {
   printed: 'Impresas',
 };
 
-const PAGE_SIZE = 25;
+// Todas las órdenes ya vienen del backend; paginar solo evita dibujar cientos
+// de filas a la vez. 100 cubre el trabajo de varios días en una sola vista.
+const PAGE_SIZE = 100;
 
 /** Combinaciones de estados que se usan a diario. */
 const STATUS_PRESETS: { label: string; statuses: OrderStatus[] }[] = [
