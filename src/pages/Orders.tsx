@@ -249,7 +249,8 @@ export default function Orders() {
     const normalizedQuery = searchQuery.trim().toLowerCase();
     const phoneDigits = normalizedQuery.replace(/\D/g, '');
     const idQuery = normalizedQuery.replace(/^#/, '');
-    const plainQuery = stripAccents(normalizedQuery);
+    const plainQuery = stripAccents(normalizedQuery).replace(/\s+/g, ' ');
+    const queryWords = plainQuery.split(' ').filter(Boolean);
 
     return orders.filter((order) => {
       if (dateFilter !== 'all') {
@@ -277,10 +278,12 @@ export default function Orders() {
 
       // Búsqueda por nombre, correo, teléfono, número de orden o dirección.
       if (normalizedQuery) {
-        const name = orderCustomerName(order).toLowerCase();
-        const email = (order.user?.email || '').toLowerCase();
+        // Palabra por palabra y sin tildes: muchos nombres vienen con espacios
+        // dobles ("Diana  Toro") o con tildes, y "diana toro" o "maria" deben
+        // encontrarlos. También sirve "diana toro" para "Diana Carolina Toro".
+        const nameText = stripAccents(`${orderCustomerName(order)} ${order.user?.name || ''} ${order.user?.email || ''}`);
         const phone = (parseAddress(order)?.phone || '').replace(/\D/g, '');
-        const nameMatch = name.includes(normalizedQuery) || email.includes(normalizedQuery);
+        const nameMatch = queryWords.every((w) => nameText.includes(w));
         const phoneMatch = phoneDigits.length > 0 && phone.includes(phoneDigits);
         const idMatch = idQuery.length >= 4 && order.id.toLowerCase().startsWith(idQuery);
         const addressMatch = plainQuery.length >= 3 && addressText(order).includes(plainQuery);
