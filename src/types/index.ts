@@ -99,7 +99,7 @@ export interface Product {
   width?: number;
   length?: number;
   longDescription?: string;
-  categoryId?: string;
+  categoryId?: string | null;
   category?: Category;
   universeId?: string;
   universe?: Universe;
@@ -350,8 +350,9 @@ export interface ProductInput {
   width?: number;
   length?: number;
   longDescription?: string;
-  universeId: string;
-  categoryId?: string;
+  /** null = sin universo (el backend lo deduce de la categoría si hay una). */
+  universeId: string | null;
+  categoryId?: string | null;
   isB2BOnly: boolean;
   isActive: boolean;
   variants: VariantInput[];

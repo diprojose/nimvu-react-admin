@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { ProductForm, type ProductFormValues } from '@/components/products/ProductForm';
 import { useProducts, useCreateProduct, useUpdateProduct } from '@/hooks/useProducts';
 import type { ProductInput, VariantInput } from '@/types';
+import { apiErrorMessage } from '@/lib/utils';
 
 const FORM_ID = 'product-form';
 
@@ -20,6 +21,8 @@ export default function ProductEditor() {
 
   const editingProduct = isEdit ? products?.find((p) => p.id === id) : undefined;
   const saving = createProduct.isPending || updateProduct.isPending;
+  // Antes un error del backend no se mostraba y parecía que el botón no hacía nada.
+  const saveError = apiErrorMessage(createProduct.error ?? updateProduct.error);
 
   // Duplicar: /products/new?from=<id> precarga el formulario con una copia.
   // No se crea nada hasta que el usuario guarde, así que cancelar no deja
@@ -54,6 +57,10 @@ export default function ProductEditor() {
 
     const payload: ProductInput = {
       ...values,
+      // Sin categoría o universo elegido el formulario trae "": como id de una
+      // relación eso no existe, así que viaja como null (= sin asignar).
+      categoryId: values.categoryId || null,
+      universeId: values.universeId || null,
       price: Number(values.price),
       stock: Number(values.stock),
       images: values.images || [],
@@ -126,6 +133,12 @@ export default function ProductEditor() {
           {saving ? 'Guardando…' : isEdit ? 'Guardar cambios' : 'Crear producto'}
         </button>
       </div>
+
+      {saveError && (
+        <div role="alert" className="mb-4 rounded-2xl border border-clay-line bg-clay-soft px-4 py-3 text-sm text-clay-ink">
+          <strong>No se pudo guardar el producto.</strong> {saveError}
+        </div>
+      )}
 
       {duplicateSource && (
         <div className="mb-4 rounded-2xl border border-sage-line bg-sage-soft px-4 py-3 text-sm text-forest">
