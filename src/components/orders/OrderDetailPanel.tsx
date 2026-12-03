@@ -19,7 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import type { Order, OrderStatus, ShippingAddress, ShippingCarrier } from '@/types';
-import { PAYMENT_LABELS, formatCurrency, orderCustomerName, parseAddress } from '@/lib/dashboard';
+import { PAYMENT_LABELS, formatCurrency, orderCustomerName, orderRecipientName, parseAddress } from '@/lib/dashboard';
 import { CHANNEL_DOT, STATUS_ORDER, STATUS_TONES } from '@/lib/order-status';
 import { CARRIER_LABELS } from '@/lib/shipping';
 import { normalizePhone } from '@/lib/checkout-leads';
@@ -374,6 +374,8 @@ function PanelBody({
 
           <div className="flex flex-col gap-3 rounded-[18px] bg-white px-[18px] py-4">
             <CardTitle icon={MapPin}>Envío</CardTitle>
+            {/* Es el nombre que sale en la guía; se cambia con "Editar". */}
+            <Field label="Recibe">{orderRecipientName(order)}</Field>
             <Field label="Dirección" muted={!street}>
               <span className="leading-snug">{street || 'Sin dirección'}</span>
             </Field>

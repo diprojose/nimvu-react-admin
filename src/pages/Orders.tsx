@@ -54,7 +54,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { PAYMENT_LABELS, formatCurrency, orderCustomerName, parseAddress } from '@/lib/dashboard';
+import { PAYMENT_LABELS, formatCurrency, orderCustomerName, orderRecipientName, parseAddress } from '@/lib/dashboard';
 import { CHANNEL_DOT, STATUS_ORDER, STATUS_TONES, avatarBg, initials } from '@/lib/order-status';
 import { addressLines, downloadOrdersExcel, downloadShippingLabels } from '@/lib/order-docs';
 import { cn } from '@/lib/utils';
@@ -281,7 +281,7 @@ export default function Orders() {
         // Palabra por palabra y sin tildes: muchos nombres vienen con espacios
         // dobles ("Diana  Toro") o con tildes, y "diana toro" o "maria" deben
         // encontrarlos. También sirve "diana toro" para "Diana Carolina Toro".
-        const nameText = stripAccents(`${orderCustomerName(order)} ${order.user?.name || ''} ${order.user?.email || ''}`);
+        const nameText = stripAccents(`${orderCustomerName(order)} ${orderRecipientName(order)} ${order.user?.email || ''}`);
         const phone = (parseAddress(order)?.phone || '').replace(/\D/g, '');
         const nameMatch = queryWords.every((w) => nameText.includes(w));
         const phoneMatch = phoneDigits.length > 0 && phone.includes(phoneDigits);
@@ -718,6 +718,9 @@ export default function Orders() {
 
           {pageOrders.map((order) => {
             const name = orderCustomerName(order);
+            // Solo se muestra si recibe otra persona distinta a la cuenta.
+            const recipient = orderRecipientName(order);
+            const otherRecipient = stripAccents(recipient) !== stripAccents(name.replace(/\s+/g, ' ')) ? recipient : null;
             const isSel = selectedIds.has(order.id);
             const addr = addressLines(order.shippingAddress);
             const city = parseAddress(order)?.city || addr.city;
@@ -812,6 +815,7 @@ export default function Orders() {
                     {city || '—'}
                   </div>
                   <div className="truncate text-[13px] text-muted-foreground" title={addr.street}>
+                    {otherRecipient && <span className="font-medium text-ink">Recibe {otherRecipient} · </span>}
                     {addr.street}
                   </div>
                 </div>

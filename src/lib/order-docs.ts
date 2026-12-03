@@ -4,7 +4,7 @@ import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 import type { Order, ShippingAddress, ShippingCarrier } from '@/types';
 import { CARRIER_LABELS } from '@/lib/shipping';
-import { PAYMENT_LABELS, STATUS_LABELS, formatCurrency, parseAddress } from '@/lib/dashboard';
+import { PAYMENT_LABELS, STATUS_LABELS, formatCurrency, orderRecipientName, parseAddress } from '@/lib/dashboard';
 
 /*
  * Documentos que salen de la página de órdenes: etiquetas de envío en PDF y
@@ -226,9 +226,9 @@ export async function downloadShippingLabels(selected: Order[]): Promise<void> {
     // Ancho de texto con holgura: ver el comentario de TEXT_WIDTH_RATIO.
     const textW = (LABEL_W - MARGIN * 2) * TEXT_WIDTH_RATIO;
 
-    // Name
+    // Quien recibe (nombre de la dirección, editable por pedido), no la cuenta.
     doc.setFont('helvetica', 'bold');
-    const name = fitTextToBox(doc, order.user?.name || 'Cliente', {
+    const name = fitTextToBox(doc, orderRecipientName(order), {
       maxWidth: textW,
       maxLines: 2,
       maxFontSize: 13,
@@ -295,6 +295,7 @@ export function downloadOrdersExcel(orders: Order[], label: string): void {
     return {
       'ID': order.id.slice(0, 8),
       'Cliente': order.user?.name || 'N/A',
+      'Recibe': orderRecipientName(order),
       'Email': order.user?.email || 'N/A',
       'Teléfono': addr?.phone || 'N/A',
       'Fecha': format(parseISO(order.createdAt), 'dd/MM/yyyy HH:mm', { locale: es }),
