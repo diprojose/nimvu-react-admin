@@ -123,3 +123,14 @@ export function parseAddress(order: Order): ShippingAddress | null {
   }
   return addr as ShippingAddress;
 }
+
+/**
+ * Quien recibe el paquete: el nombre de la dirección de envío, que se puede
+ * editar por pedido. Si la dirección no trae nombre, el de la cuenta.
+ */
+export function orderRecipientName(order: Order): string {
+  const addr = parseAddress(order);
+  const fromAddress = [addr?.first_name, addr?.last_name].filter(Boolean).join(' ') || addr?.name || '';
+  const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
+  return clean(fromAddress) || clean(order.user?.name || '') || 'Cliente';
+}

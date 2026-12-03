@@ -37,6 +37,7 @@ import { ShippingDialog } from '@/components/orders/ShippingDialog';
 import { EditOrderDialog } from '@/components/orders/EditOrderDialog';
 import { CustomTextArt } from '@/components/orders/CustomTextArt';
 import { CARRIER_LABELS } from '@/lib/shipping';
+import { orderRecipientName } from '@/lib/dashboard';
 import { useNavigate } from 'react-router-dom';
 import * as XLSX from 'xlsx';
 
@@ -239,7 +240,8 @@ export default function Orders() {
 
       // Search filter (name or phone)
       if (normalizedQuery) {
-        const name = (order.user?.name || '').toLowerCase();
+        // Cuenta y destinatario: el que recibe puede ser otra persona.
+        const name = `${order.user?.name || ''} ${orderRecipientName(order)}`.toLowerCase();
         const addr = typeof order.shippingAddress === 'string'
           ? (() => { try { return JSON.parse(order.shippingAddress); } catch { return {}; } })()
           : (order.shippingAddress || {});
@@ -477,9 +479,10 @@ export default function Orders() {
       // Ancho de texto con holgura: ver el comentario de TEXT_WIDTH_RATIO.
       const textW = (LABEL_W - MARGIN * 2) * TEXT_WIDTH_RATIO;
 
-      // Name
+      // Nombre de quien recibe (el de la dirección, editable por pedido), no
+      // el de la cuenta: pueden ser personas distintas.
       doc.setFont('helvetica', 'bold');
-      const name = fitTextToBox(doc, order.user?.name || 'Cliente', {
+      const name = fitTextToBox(doc, orderRecipientName(order), {
         maxWidth: textW,
         maxLines: 2,
         maxFontSize: 13,
@@ -571,6 +574,7 @@ export default function Orders() {
       return {
         'ID': order.id.slice(0, 8),
         'Cliente': order.user?.name || 'N/A',
+        'Recibe': orderRecipientName(order),
         'Email': order.user?.email || 'N/A',
         'Teléfono': addr?.phone || 'N/A',
         'Fecha': format(parseISO(order.createdAt), 'dd/MM/yyyy HH:mm', { locale: es }),
@@ -981,6 +985,7 @@ export default function Orders() {
                   <h3 className="font-semibold text-lg border-b pb-2">Datos del Cliente</h3>
                   <div className="text-sm flex flex-col gap-2">
                     <p><strong>Nombre:</strong> {selectedOrder.user?.name || 'Invitado/Anónimo'}</p>
+                    <p><strong>Recibe:</strong> {orderRecipientName(selectedOrder)}</p>
                     <p><strong>Email:</strong> {selectedOrder.user?.email || 'N/A'}</p>
                     <p><strong>Teléfono:</strong> {
                       selectedOrder.shippingAddress?.phone ||
