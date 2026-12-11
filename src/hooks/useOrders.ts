@@ -65,7 +65,8 @@ export interface EditOrderDetailsPayload {
     'first_name' | 'last_name' | 'phone' | 'address_1' | 'address_2' | 'city' | 'province' | 'notes',
     string
   >>;
-  items?: { id: string; variantId?: string; note?: string }[];
+  /** `quantity` menor que la de la línea separa esas unidades en otra línea. */
+  items?: { id: string; variantId?: string; note?: string; quantity?: number }[];
 }
 
 /**
