@@ -85,7 +85,7 @@ export function PrintSummaryDialog({ orders, onClose }: PrintSummaryDialogProps)
           {summary && summary.groups.length > 0 && (
             <div className="flex flex-col gap-2">
               {summary.groups.map((g) => (
-                <div key={g.productId} className="rounded-2xl bg-white p-3.5">
+                <div key={`${g.productId}:${g.name}`} className="rounded-2xl bg-white p-3.5">
                   <div className="flex items-center gap-3">
                     {g.image ? (
                       <img src={g.image} alt="" className="h-10 w-10 flex-none rounded-[10px] object-cover" />

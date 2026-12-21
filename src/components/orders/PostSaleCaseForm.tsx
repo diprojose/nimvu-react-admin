@@ -22,7 +22,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import type { Order, OrderItem, PostSaleCase } from '@/types';
+import { orderItemName, type Order, type OrderItem, type PostSaleCase } from '@/types';
 import {
   POST_SALE_FAULT_LABELS,
   POST_SALE_PAYER_HINTS,
@@ -286,7 +286,7 @@ export function PostSaleCaseForm({
                             <SelectContent>
                               {orderItems.map((item: OrderItem) => (
                                 <SelectItem key={item.id} value={item.productId}>
-                                  {item.product?.name ?? 'Producto'}
+                                  {orderItemName(item)}
                                   {item.variantName ? ` — ${item.variantName}` : ''}
                                 </SelectItem>
                               ))}

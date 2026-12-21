@@ -118,6 +118,8 @@ export interface Product {
   customKind?: 'TOTE' | 'PET_BOWL';
   /** Piezas que el cliente pinta con la paleta de filamentos; [] = sin colores. */
   colorParts?: string[];
+  /** Comodín para pedidos a medida ("Otro"): cada línea lleva su propio nombre. */
+  isMadeToOrder?: boolean;
 }
 
 /** Color de la paleta de filamentos que el cliente puede elegir. */
@@ -251,7 +253,13 @@ export interface OrderItem {
   customColors?: CustomColorSnapshot[] | null;
   /** Color o detalle acordado con el cliente después de la compra. */
   note?: string | null;
+  /** Nombre de lo vendido en un producto a medida; reemplaza al del producto. */
+  customName?: string | null;
 }
+
+/** Nombre con el que se muestra una línea: el propio si es a medida. */
+export const orderItemName = (item: Pick<OrderItem, 'customName' | 'product'>): string =>
+  item.customName || item.product?.name || 'Producto';
 
 /**
  * Shipping address stored as JSON on the order. Fields are optional because

@@ -5,6 +5,7 @@ import { citiesOf, departments } from '@/lib/colombia';
 import { orderCustomerName } from '@/lib/dashboard';
 import { useProducts } from '@/hooks/useProducts';
 import { useEditOrderDetails, type EditOrderDetailsPayload } from '@/hooks/useOrders';
+import { orderItemName } from '@/types';
 
 const ADDRESS_FIELDS = [
   { key: 'first_name', label: 'Nombre', span: 1 },
@@ -70,12 +71,39 @@ export function EditOrderDialog({ order, onClose, onSaved }: EditOrderDialogProp
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const items: any[] = order?.items ?? [];
-  const [lines, setLines] = useState<Record<string, { variantId: string; note: string }>>(() =>
-    Object.fromEntries(items.map((i) => [i.id, { variantId: i.variantId ?? '', note: i.note ?? '' }])),
+  // `units`: a cuántas unidades de la línea aplica el cambio. Menos que la
+  // cantidad separa esas unidades en una línea nueva (1 de 3 anturios a morado).
+  const [lines, setLines] = useState<Record<string, { variantId: string; note: string; customName: string; units: number }>>(() =>
+    Object.fromEntries(
+      items.map((i) => [
+        i.id,
+        { variantId: i.variantId ?? '', note: i.note ?? '', customName: i.customName ?? '', units: i.quantity },
+      ]),
+    ),
   );
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const nameChanged = (item: any) => {
+    const name = lines[item.id].customName.trim();
+    return !!name && name !== (item.customName ?? '');
+  };
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const lineChanged = (item: any) => {
+    const line = lines[item.id];
+    return (
+      (!!line.variantId && line.variantId !== (item.variantId ?? '')) ||
+      line.note.trim() !== (item.note ?? '').trim() ||
+      nameChanged(item)
+    );
+  };
 
   const variantsOf = (productId: string) =>
     products?.find((p) => p.id === productId)?.variants ?? [];
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const isMadeToOrder = (item: any): boolean =>
+    !!(item.product?.isMadeToOrder ?? products?.find((p) => p.id === item.productId)?.isMadeToOrder);
 
   const buildPayload = (): EditOrderDetailsPayload | null => {
     const payload: EditOrderDetailsPayload = { id: order.id };
@@ -88,10 +116,13 @@ export function EditOrderDialog({ order, onClose, onSaved }: EditOrderDialogProp
 
     const itemChanges = items.flatMap((item) => {
       const line = lines[item.id];
-      const change: { id: string; variantId?: string; note?: string } = { id: item.id };
+      if (!lineChanged(item)) return [];
+      const change: { id: string; variantId?: string; note?: string; customName?: string; quantity?: number } = { id: item.id };
       if (line.variantId && line.variantId !== (item.variantId ?? '')) change.variantId = line.variantId;
       if (line.note.trim() !== (item.note ?? '').trim()) change.note = line.note;
-      return Object.keys(change).length > 1 ? [change] : [];
+      if (nameChanged(item)) change.customName = line.customName.trim();
+      if (line.units < item.quantity) change.quantity = line.units;
+      return [change];
     });
     if (itemChanges.length) payload.items = itemChanges;
 
@@ -197,9 +228,22 @@ export function EditOrderDialog({ order, onClose, onSaved }: EditOrderDialogProp
                             }}
                           />
                         )}
-                        <span className="flex-1 text-[15px] font-medium">{item.product?.name ?? 'Producto'}</span>
+                        <span className="flex-1 text-[15px] font-medium">{orderItemName(item)}</span>
                         <span className="rounded-full bg-cream px-2.5 py-1 text-[13px] font-medium">× {item.quantity}</span>
                       </div>
+                      {isMadeToOrder(item) && (
+                        <label className="block">
+                          <span className={labelClass}>Nombre del producto a medida</span>
+                          <input
+                            type="text"
+                            value={line.customName}
+                            maxLength={120}
+                            onChange={(e) => setLine({ customName: e.target.value })}
+                            placeholder="Ej. Llavero con logo de Café Aroma"
+                            className={inputClass}
+                          />
+                        </label>
+                      )}
                       <div className={`grid gap-2.5 ${variants.length > 0 ? 'sm:grid-cols-2' : ''}`}>
                         {variants.length > 0 && (
                           <label className="block">
@@ -234,6 +278,29 @@ export function EditOrderDialog({ order, onClose, onSaved }: EditOrderDialogProp
                           />
                         </label>
                       </div>
+                      {item.quantity > 1 && lineChanged(item) && (
+                        <div className="flex flex-wrap items-center gap-2 rounded-xl bg-cream px-3 py-2 text-[13px] text-stone-dark">
+                          <span>Aplicar el cambio a</span>
+                          <span className="relative">
+                            <select
+                              value={line.units}
+                              onChange={(e) => setLine({ units: Number(e.target.value) })}
+                              aria-label="Unidades a las que aplica el cambio"
+                              className="h-8 appearance-none rounded-lg border border-line bg-white pl-2.5 pr-7 text-[13px] outline-none focus:border-forest"
+                            >
+                              {Array.from({ length: item.quantity }, (_, n) => n + 1).map((n) => (
+                                <option key={n} value={n}>{n}</option>
+                              ))}
+                            </select>
+                            <ChevronDown className="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                          </span>
+                          <span>
+                            de {item.quantity} unidades.
+                            {line.units < item.quantity &&
+                              ` Las otras ${item.quantity - line.units} quedan como están.`}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   );
                 })}
