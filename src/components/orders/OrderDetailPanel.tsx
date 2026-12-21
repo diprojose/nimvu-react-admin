@@ -18,7 +18,7 @@ import {
   User,
   X,
 } from 'lucide-react';
-import type { Order, OrderStatus, ShippingAddress, ShippingCarrier } from '@/types';
+import { orderItemName, type Order, type OrderStatus, type ShippingAddress, type ShippingCarrier } from '@/types';
 import { PAYMENT_LABELS, formatCurrency, orderCustomerName, orderRecipientName, parseAddress } from '@/lib/dashboard';
 import { CHANNEL_DOT, STATUS_ORDER, STATUS_TONES } from '@/lib/order-status';
 import { CARRIER_LABELS } from '@/lib/shipping';
@@ -460,7 +460,7 @@ function PanelBody({
                   />
                 )}
                 <div className="min-w-0 flex-1">
-                  <div className="text-[15px] font-medium">{item.product?.name || 'Producto'}</div>
+                  <div className="text-[15px] font-medium">{orderItemName(item)}</div>
                   <div className="text-[13px] text-muted-foreground">
                     {variant || 'Producto base'} · {item.quantity} × {formatCurrency(item.price)}
                   </div>

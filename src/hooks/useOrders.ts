@@ -7,6 +7,8 @@ export interface ManualOrderItem {
   variantId?: string;
   quantity: number;
   price: number;
+  /** Nombre de lo vendido; solo en productos a medida (isMadeToOrder). */
+  customName?: string;
 }
 
 export interface CreateManualOrderPayload {
@@ -66,7 +68,7 @@ export interface EditOrderDetailsPayload {
     string
   >>;
   /** `quantity` menor que la de la línea separa esas unidades en otra línea. */
-  items?: { id: string; variantId?: string; note?: string; quantity?: number }[];
+  items?: { id: string; variantId?: string; note?: string; customName?: string; quantity?: number }[];
 }
 
 /**

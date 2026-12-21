@@ -185,6 +185,11 @@ export default function ManualOrderEditor() {
     p.name.toLowerCase().includes(productSearch.toLowerCase())
   );
 
+  // Comodín para lo que no está en el catálogo ("Otro"). Cada línea lleva el
+  // nombre de lo que se vendió, que es lo que ve el cliente en su correo.
+  const madeToOrderProduct = products.find((p) => p.isMadeToOrder);
+  const isMadeToOrder = (productId: string) => products.find((p) => p.id === productId)?.isMadeToOrder ?? false;
+
   const addProduct = (product: Product, variant?: Variant) => {
     const price = variant?.price ?? product.price;
     setLineItems((prev) => [
@@ -194,9 +199,11 @@ export default function ManualOrderEditor() {
         productId: product.id,
         variantId: variant?.id,
         quantity: 1,
-        price,
+        // Lo hecho a medida no tiene precio de catálogo: se escribe el acordado.
+        price: product.isMadeToOrder ? 0 : price,
         productName: product.name,
         variantName: variant?.name,
+        ...(product.isMadeToOrder ? { customName: '' } : {}),
       },
     ]);
     // La búsqueda queda abierta para poder sumar varias variantes seguidas.
@@ -206,6 +213,10 @@ export default function ManualOrderEditor() {
     setLineItems((prev) =>
       prev.map((item) => (item._key === key ? { ...item, [field]: value } : item))
     );
+  };
+
+  const updateCustomName = (key: number, value: string) => {
+    setLineItems((prev) => prev.map((item) => (item._key === key ? { ...item, customName: value } : item)));
   };
 
   const removeItem = (key: number) => {
@@ -222,6 +233,8 @@ export default function ManualOrderEditor() {
    */
   const lineWarning = (item: LineItem): string | null => {
     const product = products.find((p) => p.id === item.productId);
+    // Lo hecho a medida siempre lleva un precio negociado.
+    if (product?.isMadeToOrder) return null;
     // Desapareció del catálogo (borrado o desactivado). Callarlo llevaría a
     // venderle al cliente algo que ya no se puede despachar.
     if (!product) return 'ya no está en el catálogo';
@@ -292,6 +305,14 @@ export default function ManualOrderEditor() {
       setError('Agrega al menos un producto a la orden.');
       return;
     }
+    if (lineItems.some((item) => isMadeToOrder(item.productId) && !item.customName?.trim())) {
+      setError('Escribe el nombre de cada producto a medida: es lo que verá el cliente.');
+      return;
+    }
+    if (lineItems.some((item) => isMadeToOrder(item.productId) && item.price <= 0)) {
+      setError('Pon el precio acordado de cada producto a medida.');
+      return;
+    }
 
     try {
       const order = await createManualOrder.mutateAsync({
@@ -302,8 +323,9 @@ export default function ManualOrderEditor() {
         address: address.trim(),
         city: city.trim(),
         state: state.trim(),
-        items: lineItems.map(({ productId, variantId, quantity, price }) => ({
+        items: lineItems.map(({ productId, variantId, quantity, price, customName }) => ({
           productId, variantId, quantity, price,
+          ...(isMadeToOrder(productId) ? { customName: customName?.trim() } : {}),
         })),
         paymentMethod,
         shippingCost,
@@ -338,7 +360,7 @@ export default function ManualOrderEditor() {
           value: total,
           items: lineItems.map((item) => ({
             item_id: item.productId,
-            item_name: item.productName,
+            item_name: item.customName?.trim() || item.productName,
             price: item.price,
             quantity: item.quantity,
           })),
@@ -697,6 +719,16 @@ export default function ManualOrderEditor() {
             )}
           </div>
 
+          {madeToOrderProduct && (
+            <button
+              type="button"
+              onClick={() => addProduct(madeToOrderProduct)}
+              className="flex h-10 items-center justify-center gap-1.5 rounded-[14px] border border-dashed border-line text-[13px] font-medium text-stone-dark hover:border-forest hover:bg-sage-soft"
+            >
+              <Plus className="h-3.5 w-3.5" /> Producto a medida (no está en el catálogo)
+            </button>
+          )}
+
           {lineItems.length > 0 && (
             <>
               <div className="mt-1 text-xs font-medium uppercase tracking-[0.06em] text-muted-foreground">En la orden</div>
@@ -717,7 +749,20 @@ export default function ManualOrderEditor() {
                         <div className="h-[52px] w-[52px] rounded-xl bg-[repeating-linear-gradient(135deg,#DFE9DB_0_6px,#CFDDC9_6px_12px)]" />
                       )}
                       <div className="min-w-0">
-                        <div className="truncate text-[15px] font-medium">{item.productName}</div>
+                        {item.customName !== undefined ? (
+                          <input
+                            type="text"
+                            value={item.customName}
+                            maxLength={120}
+                            autoFocus={!item.customName}
+                            onChange={(e) => updateCustomName(item._key, e.target.value)}
+                            placeholder="¿Qué le vendiste? Ej. Llavero con logo"
+                            aria-label="Nombre del producto a medida"
+                            className="h-8 w-full rounded-lg border border-line bg-white px-2.5 text-[15px] font-medium outline-none placeholder:font-normal placeholder:text-[#A39A8E] focus:border-forest focus:shadow-[0_0_0_3px_#DFE9DB]"
+                          />
+                        ) : (
+                          <div className="truncate text-[15px] font-medium">{item.productName}</div>
+                        )}
                         {/* El precio se puede ajustar a lo negociado. */}
                         <label className="flex items-center gap-1 text-[13px] text-muted-foreground">
                           $

@@ -1,5 +1,5 @@
 import { orderCustomerName } from '@/lib/dashboard';
-import type { CustomColorSnapshot, Order, OrderItem } from '@/types';
+import { orderItemName, type CustomColorSnapshot, type Order, type OrderItem } from '@/types';
 
 /** Una combinación concreta a imprimir: mismo producto, variante, colores y nota. */
 export interface PrintLine {
@@ -63,7 +63,7 @@ export function buildPrintSummary(orders: Order[]): PrintSummary {
       totalUnits += item.quantity;
       const colors = item.customColors ?? [];
       const note = item.note?.trim() || null;
-      const productName = item.product?.name || 'Producto';
+      const productName = orderItemName(item);
 
       if (item.customText) {
         custom.push({
@@ -81,7 +81,10 @@ export function buildPrintSummary(orders: Order[]): PrintSummary {
         continue;
       }
 
-      let group = groups.get(item.productId);
+      // Los pedidos a medida comparten producto ("Otro") pero son piezas
+      // distintas: se agrupan por el nombre que se les puso.
+      const groupKey = item.customName ? `${item.productId}:${item.customName}` : item.productId;
+      let group = groups.get(groupKey);
       if (!group) {
         group = {
           productId: item.productId,
@@ -90,7 +93,7 @@ export function buildPrintSummary(orders: Order[]): PrintSummary {
           quantity: 0,
           lines: [],
         };
-        groups.set(item.productId, group);
+        groups.set(groupKey, group);
       }
       group.quantity += item.quantity;
 
